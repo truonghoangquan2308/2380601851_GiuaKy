@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
-import 'data.dart';
+import 'package:material_ui/material_ui.dart';
+import 'app_state.dart';
+import 'api_service.dart';
 import 'screens.dart';
 import 'widgets.dart';
 
@@ -67,13 +68,37 @@ class Login extends StatefulWidget {
 }
 
 class _LoginState extends State<Login> {
-  final email = TextEditingController(), pass = TextEditingController(text: '••••••••••');
-  bool hide = true, error = false;
+  final email = TextEditingController(), pass = TextEditingController();
+  bool hide = true, error = false, submitting = false;
+  String errorMessage = 'Thông tin đăng nhập chưa đúng. Vui lòng thử lại.';
 
-  void submit() {
-    // ponytail: chưa có API; chấp nhận mọi tài khoản không rỗng. Nối api/TokenAuth/Authenticate sau.
-    if (email.text.trim().isEmpty || pass.text.isEmpty) return setState(() => error = true);
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Shell()));
+  Future<void> submit() async {
+    if (email.text.trim().isEmpty || pass.text.isEmpty) {
+      setState(() {
+        error = true;
+        errorMessage = 'Vui lòng nhập tài khoản và mật khẩu.';
+      });
+      return;
+    }
+    setState(() {
+      error = false;
+      submitting = true;
+    });
+    try {
+      await ApiService().authenticate(email.text.trim(), pass.text);
+      if (!mounted) return;
+      signedInUser.value = email.text.trim();
+      tab.value = 0;
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Shell()));
+    } catch (exception) {
+      if (!mounted) return;
+      setState(() {
+        error = true;
+        errorMessage = exception.toString();
+      });
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
   }
 
   Widget field(String label, TextEditingController ctl, IconData icon, String hint, {bool secret = false}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -113,24 +138,18 @@ class _LoginState extends State<Login> {
             field('Mật khẩu', pass, Icons.lock_outline, 'Nhập mật khẩu', secret: true),
             if (error) ...[
               const SizedBox(height: 16),
-              Box(Text('Email, mã sinh viên hoặc mật khẩu chưa đúng. Vui lòng thử lại.', style: t(14, c: danger, h: 1.4)), color: const Color(0xFFFCE9EB), line: null, pad: const EdgeInsets.all(14), radius: 10),
+              Box(Text(errorMessage, style: t(14, c: danger, h: 1.4)), color: const Color(0xFFFCE9EB), line: null, pad: const EdgeInsets.all(14), radius: 10),
             ],
             const SizedBox(height: 16),
-            Btn('Đăng nhập', submit),
+            Btn(submitting ? 'Đang đăng nhập...' : 'Đăng nhập', submitting ? null : submit),
             const SizedBox(height: 16),
-            TextButton(
-              style: TextButton.styleFrom(alignment: Alignment.centerLeft, padding: EdgeInsets.zero),
-              onPressed: () => error ? Navigator.maybePop(c) : setState(() { error = true; email.text = 'minhanh@sv.edu.vn'; }),
-              child: Text(error ? 'Quay lại' : 'Thử trạng thái lỗi', style: t(13, w: FontWeight.w700, c: action)),
-            ),
+            Text('Đăng nhập xác thực với Web.Host.', style: t(13, c: muted)),
             SizedBox(height: (MediaQuery.of(c).size.height - 640).clamp(40, 400).toDouble()),
             Text('Dành riêng cho sinh viên', style: t(13, c: muted)),
           ]),
         ),
       );
 }
-
-final tab = ValueNotifier(0);
 
 class Shell extends StatelessWidget {
   const Shell({super.key});
@@ -181,14 +200,20 @@ class ProfileTab extends StatelessWidget {
         Box(Row(children: [
           const Avatar(size: 64),
           const SizedBox(width: 16),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Eyebrow('Tài khoản sinh viên', color: Color(0xFFAEBEE0)), Text('Nguyễn Minh Anh', style: t(20, w: FontWeight.w800, c: Colors.white)), Text('SV260184', style: t(14, c: const Color(0xFFAEBEE0)))])),
+          Expanded(child: ValueListenableBuilder<String>(valueListenable: signedInUser, builder: (_, account, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Eyebrow('Tài khoản đang đăng nhập', color: Color(0xFFAEBEE0)), Text(account, maxLines: 2, overflow: TextOverflow.ellipsis, style: t(18, w: FontWeight.w800, c: Colors.white))]))),
         ]), color: navy, line: null),
         const SizedBox(height: 16),
         Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Thông tin cá nhân', style: t(20, w: FontWeight.w800)),
-          row('Họ tên', 'Nguyễn Minh Anh'), row('Mã sinh viên', 'SV260184'), row('Email', 'minhanh@sv.edu.vn'), row('Lớp', 'K26 – Ngôn ngữ Anh 02'),
+          ValueListenableBuilder<String>(valueListenable: signedInUser, builder: (_, account, _) => row('Tài khoản', account)),
+          row('Nguồn dữ liệu', 'Web.Host / TOEICDb'),
         ])),
         const SizedBox(height: 16),
-        Btn('Đăng xuất', () { answers.clear(); tab.value = 0; Navigator.of(c, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const Login()), (_) => false); }, primary: false),
+        Btn('Đăng xuất', () async {
+          await ApiService.logout();
+          signedInUser.value = '';
+          tab.value = 0;
+          if (c.mounted) Navigator.of(c, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const Login()), (_) => false);
+        }, primary: false),
       ]);
 }

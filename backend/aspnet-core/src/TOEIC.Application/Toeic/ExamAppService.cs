@@ -10,6 +10,7 @@ using Abp.Domain.Repositories;
 using Abp.Runtime.Session;
 using Abp.UI;
 using Microsoft.EntityFrameworkCore;
+using TOEIC.Authorization.Roles;
 using TOEIC.Entities;
 
 namespace TOEIC.Toeic;
@@ -20,10 +21,13 @@ public interface IExamAppService : IApplicationService
     Task<ExamDetailDto> GetDetail(long examId);
     Task<List<ExamOptionDto>> GetPublishedOptions();
     Task<ImportResultDto> Import(string fileName, byte[] data);
+    Task<ImportResultDto> ValidateImport(string fileName, byte[] data);
+    Task<ImportResultDto> ConfirmImport(string previewToken, string fileName);
     Task UpdateQuestion(UpdateQuestionInput input);
     Task UpdateShuffle(UpdateShuffleInput input);
     Task Publish(long examId);
     Task Deactivate(long examId);
+    Task Delete(long examId);
 }
 
 [AbpAuthorize]
@@ -32,9 +36,10 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
     private readonly IRepository<ToeicExam, long> _exams;
     private readonly IRepository<ToeicExamVersion, long> _versions;
     private readonly IRepository<ToeicQuestion, long> _questions;
+    private readonly IRepository<ToeicExamSession, long> _sessions;
 
-    public ExamAppService(IRepository<ToeicExam, long> exams, IRepository<ToeicExamVersion, long> versions, IRepository<ToeicQuestion, long> questions)
-    { _exams = exams; _versions = versions; _questions = questions; }
+    public ExamAppService(IRepository<ToeicExam, long> exams, IRepository<ToeicExamVersion, long> versions, IRepository<ToeicQuestion, long> questions, IRepository<ToeicExamSession, long> sessions)
+    { _exams = exams; _versions = versions; _questions = questions; _sessions = sessions; }
 
     static string StatusName(ExamVersionStatus s) => s.ToString();
 
@@ -45,6 +50,7 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
 
     public async Task<ExamListOutput> GetList(GetExamsInput input)
     {
+        await EnsureLecturerAccessAsync();
         var all = Latest();
         var counts = new ExamCountsDto
         {
@@ -77,12 +83,14 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
 
     public async Task<List<ExamOptionDto>> GetPublishedOptions()
     {
+        await EnsureLecturerAccessAsync();
         return await Latest().Where(v => v.Status == ExamVersionStatus.Published).OrderByDescending(v => v.Exam.CreationTime)
             .Select(v => new ExamOptionDto { Id = v.ExamId, Code = v.Exam.ExamCode, Title = v.Exam.Title, TotalQuestions = v.TotalQuestions, DurationMinutes = v.DurationMinutes }).ToListAsync();
     }
 
     public async Task<ExamDetailDto> GetDetail(long examId)
     {
+        await EnsureLecturerAccessAsync();
         var v = await Latest().Where(x => x.ExamId == examId)
             .Include(x => x.PassageGroups).ThenInclude(g => g.Documents)
             .Include(x => x.Questions).ThenInclude(q => q.Options)
@@ -119,6 +127,15 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
 
     public async Task<ImportResultDto> Import(string fileName, byte[] data)
     {
+        await EnsureLecturerAccessAsync();
+        var validated = await ValidateImport(fileName, data);
+        if (!validated.Ok) return validated;
+        return await ConfirmImport(validated.PreviewToken, fileName);
+    }
+
+    public async Task<ImportResultDto> ValidateImport(string fileName, byte[] data)
+    {
+        await EnsureLecturerAccessAsync();
         var res = new ImportResultDto { FileName = fileName, FileSize = data?.LongLength ?? 0 };
         if (data == null || data.Length == 0) { res.Errors.Add(new ImportErrorDto { Message = "Tệp rỗng." }); return res; }
         if (!(fileName ?? "").EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) { res.Errors.Add(new ImportErrorDto { Message = "Chỉ hỗ trợ định dạng .docx." }); return res; }
@@ -131,6 +148,54 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
         if (code != null && await _exams.GetAll().AnyAsync(e => e.ExamCode == code))
             res.Errors.Add(new ImportErrorDto { Message = $"Mã đề {code} đã tồn tại." });
         if (res.Errors.Count > 0) return res; // sai định dạng: hủy toàn bộ, không lưu gì
+
+        var hash = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+        var importDir = System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "App_Data", "imports");
+        System.IO.Directory.CreateDirectory(importDir);
+        await System.IO.File.WriteAllBytesAsync(System.IO.Path.Combine(importDir, hash + ".docx"), data);
+        res.PreviewToken = hash;
+        res.Preview = BuildPreview(p);
+        res.Ok = true;
+        return res;
+    }
+
+    public async Task<ImportResultDto> ConfirmImport(string previewToken, string fileName)
+    {
+        await EnsureLecturerAccessAsync();
+        var res = new ImportResultDto { FileName = fileName };
+        if (string.IsNullOrWhiteSpace(previewToken) || previewToken.Length != 64)
+        {
+            res.Errors.Add(new ImportErrorDto { Message = "Phiên xem trước không hợp lệ." });
+            return res;
+        }
+
+        var importDir = System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "App_Data", "imports");
+        var path = System.IO.Path.Combine(importDir, previewToken + ".docx");
+        if (!System.IO.File.Exists(path))
+        {
+            res.Errors.Add(new ImportErrorDto { Message = "Không tìm thấy file DOCX gốc của phiên xem trước." });
+            return res;
+        }
+        var data = await System.IO.File.ReadAllBytesAsync(path);
+        var hash = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+        if (!hash.Equals(previewToken, StringComparison.OrdinalIgnoreCase))
+        {
+            res.Errors.Add(new ImportErrorDto { Message = "File gốc đã thay đổi hoặc không khớp phiên xem trước." });
+            return res;
+        }
+
+        var p = ToeicDocxParser.Parse(data);
+        res.Errors = p.Errors;
+        res.Part5 = p.Questions.Values.Count(q => q.Part == 5); res.Part6 = p.Questions.Values.Count(q => q.Part == 6); res.Part7 = p.Questions.Values.Count(q => q.Part == 7);
+        res.Total = p.Questions.Count;
+        if (res.Errors.Count > 0) return res;
+
+        var code = string.IsNullOrWhiteSpace(p.Code) ? null : p.Code.Trim();
+        if (code != null && await _exams.GetAll().AnyAsync(e => e.ExamCode == code))
+        {
+            res.Errors.Add(new ImportErrorDto { Message = $"Mã đề {code} đã tồn tại." });
+            return res;
+        }
 
         if (code == null)
         {
@@ -188,6 +253,53 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
         return res;
     }
 
+    private static ExamDetailDto BuildPreview(ToeicDocxParser.Parsed p)
+    {
+        var preview = new ExamDetailDto
+        {
+            Code = p.Code,
+            Title = p.Title,
+            Status = "Draft",
+            TotalQuestions = p.Questions.Count,
+            DurationMinutes = p.Duration ?? 75,
+            ShuffleQuestions = p.ShuffleQ,
+            ShuffleAnswers = p.ShuffleA,
+        };
+        foreach (var g in p.Groups.Values.OrderBy(g => g.Part).ThenBy(g => g.Key))
+        {
+            var qs = p.Questions.Values.Where(q => q.Part == g.Part && q.GroupKey == g.Key).ToList();
+            if (qs.Count == 0) continue;
+            preview.Groups.Add(new PassageGroupDto
+            {
+                GroupNumber = g.Part * 1000 + int.Parse(Regex.Match(g.Key, @"\d+").Value),
+                FirstQuestion = qs.Min(q => q.Number),
+                LastQuestion = qs.Max(q => q.Number),
+                Documents = g.Part == 6
+                    ? new List<PassageDocumentDto> { new() { Type = "Passage", Title = $"Đoạn văn {g.Key[1..]}", Content = g.Passage } }
+                    : g.Docs.Values.Where(d => !string.IsNullOrWhiteSpace(d.Content)).Select(d => new PassageDocumentDto { Type = d.Type ?? "Document", Title = d.Title, Content = d.Content }).ToList()
+            });
+        }
+        foreach (var q in p.Questions.Values.OrderBy(q => q.Number))
+        {
+            preview.Questions.Add(new QuestionDto
+            {
+                PartNumber = q.Part,
+                Number = q.Number,
+                Text = q.Text,
+                Hint = q.Hint,
+                Tag = $"{ToeicDocxParser.TagSet} · Part {q.Part} · Q{q.Number:000}",
+                GroupNumber = q.Part == 5 ? null : q.Part * 1000 + int.Parse(Regex.Match(q.GroupKey ?? "", @"\d+").Value),
+                Options = new[] { "A", "B", "C", "D" }.Select(code => new OptionDto
+                {
+                    Code = code,
+                    Content = q.Options.TryGetValue(code, out var content) ? content : null,
+                    IsCorrect = q.Answer == code
+                }).ToList()
+            });
+        }
+        return preview;
+    }
+
     private async Task<ToeicExamVersion> LatestVersionForUpdate(long examId)
     {
         var id = await Latest().Where(v => v.ExamId == examId).Select(v => v.Id).FirstOrDefaultAsync();
@@ -197,6 +309,7 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
 
     public async Task UpdateShuffle(UpdateShuffleInput input)
     {
+        await EnsureLecturerAccessAsync();
         var v = await LatestVersionForUpdate(input.ExamId);
         if (v.Status != ExamVersionStatus.Draft) throw new UserFriendlyException("Chỉ chỉnh được đề ở trạng thái bản nháp.");
         v.ShuffleQuestions = input.ShuffleQuestions; v.ShuffleAnswers = input.ShuffleAnswers;
@@ -204,6 +317,7 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
 
     public async Task UpdateQuestion(UpdateQuestionInput input)
     {
+        await EnsureLecturerAccessAsync();
         var q = await _questions.GetAll().Include(x => x.ExamVersion).Include(x => x.Options).Include(x => x.AnswerKey).FirstOrDefaultAsync(x => x.Id == input.QuestionId)
             ?? throw new UserFriendlyException("Không tìm thấy câu hỏi.");
         if (q.ExamVersion.Status != ExamVersionStatus.Draft) throw new UserFriendlyException("Chỉ chỉnh được đề ở trạng thái bản nháp.");
@@ -222,6 +336,7 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
 
     public async Task Publish(long examId)
     {
+        await EnsureLecturerAccessAsync();
         var v = await LatestVersionForUpdate(examId);
         if (v.Status != ExamVersionStatus.Draft) throw new UserFriendlyException("Chỉ xuất bản được đề ở trạng thái bản nháp.");
         v.Status = ExamVersionStatus.Published; v.PublishedAt = DateTime.Now;
@@ -229,10 +344,22 @@ public class ExamAppService : TOEICAppServiceBase, IExamAppService
 
     public async Task Deactivate(long examId)
     {
+        await EnsureLecturerAccessAsync();
         var v = await LatestVersionForUpdate(examId);
         if (v.Status != ExamVersionStatus.Published) throw new UserFriendlyException("Chỉ ngừng được đề đang xuất bản.");
         if (await _versions.GetAll().Where(x => x.Id == v.Id).SelectMany(x => x.Sessions).AnyAsync(s => s.Status == ExamSessionStatus.Active || s.Status == ExamSessionStatus.Scheduled))
             throw new UserFriendlyException("Đề đang được dùng trong ca thi đang hoạt động. Hãy ngừng ca thi trước.");
         v.Status = ExamVersionStatus.Archived;
+    }
+
+    /// <summary>Xóa mềm đề (ẩn khỏi danh sách). Ca thi và kết quả đã làm được giữ nguyên; chỉ chặn khi còn ca thi đang hoạt động.</summary>
+    public async Task Delete(long examId)
+    {
+        await EnsureLecturerAccessAsync();
+        var exam = await _exams.FirstOrDefaultAsync(examId) ?? throw new UserFriendlyException("Không tìm thấy đề thi.");
+        var sessions = await _sessions.GetAll().Where(s => s.ExamVersion.ExamId == examId).ToListAsync();
+        if (sessions.Any(s => s.Status == ExamSessionStatus.Active || s.Status == ExamSessionStatus.Scheduled))
+            throw new UserFriendlyException("Đề đang có ca thi hoạt động. Hãy ngừng ca thi trước khi xóa đề.");
+        await _exams.DeleteAsync(exam);
     }
 }

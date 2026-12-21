@@ -59,6 +59,7 @@
                                 @if (e.Status == "Draft") { <button type="button" data-act="publish">Xuất bản đề</button> }
                                 @if (e.Status == "Published") { <button type="button" data-act="deactivate" class="is-danger">Ngừng hoạt động</button> <button type="button" data-act="session">Thiết lập ca thi</button> }
                                 @if (e.Status == "Archived") { <button type="button" disabled>Đã ngừng hoạt động</button> }
+                                <button type="button" data-act="delete" class="is-danger">Xóa đề</button>
                             </div>
                         </div>
                     </div>
@@ -97,6 +98,19 @@
             var $tr = $(this).closest("tr"), act = $(this).data("act"), id = $tr.data("id");
             var item = { title: $tr.data("title"), meta: $tr.data("meta"), code: $tr.data("code") };
             if (act === "session") { location.href = "@Url.Action("Index", "ExamSessions")?examId=" + id; return; }
+            if (act === "delete") {
+                T.confirm({
+                    eyebrow: "XÁC NHẬN  /  ĐỀ THI", title: "Xóa đề thi?",
+                    text: "Đề sẽ bị xóa khỏi danh sách. Đề đang có ca thi hoạt động thì không thể xóa. Kết quả các ca thi cũ vẫn được giữ.",
+                    item: item, confirm: "Xác nhận xóa đề", danger: true,
+                    onConfirm: function () {
+                        return T.api("@Url.Action("Delete")", { id: id }).then(
+                            function () { T.flash("Đã xóa đề " + item.code + ".", "warn"); location.reload(); },
+                            function (e) { T.banner(e.message, "error"); });
+                    }
+                });
+                return;
+            }
             var pub = act === "publish";
             T.confirm({
                 eyebrow: "XÁC NHẬN  /  ĐỀ THI", title: pub ? "Xuất bản đề thi?" : "Ngừng hoạt động đề thi?",

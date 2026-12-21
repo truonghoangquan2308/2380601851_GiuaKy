@@ -1,6 +1,8 @@
 ﻿using Abp.Application.Services;
+using Abp.Authorization;
 using Abp.IdentityFramework;
 using Abp.Runtime.Session;
+using TOEIC.Authorization.Roles;
 using TOEIC.Authorization.Users;
 using TOEIC.MultiTenancy;
 using Microsoft.AspNetCore.Identity;
@@ -32,6 +34,15 @@ public abstract class TOEICAppServiceBase : ApplicationService
         }
 
         return user;
+    }
+
+    protected async Task EnsureLecturerAccessAsync()
+    {
+        var user = await GetCurrentUserAsync();
+        if (!await UserManager.IsInRoleAsync(user, StaticRoleNames.Tenants.Admin))
+        {
+            throw new AbpAuthorizationException("Tài khoản không có quyền truy cập chức năng giảng viên.");
+        }
     }
 
     protected virtual Task<Tenant> GetCurrentTenantAsync()

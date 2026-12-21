@@ -13,7 +13,7 @@
         (Label: "Tổng số đề thi", Value: Model.TotalExams.ToString("N0", vi), Unit: "đề", Bg: "#eaf0ff", Icon: "kpi-1"),
         (Label: "Đề đang xuất bản", Value: Model.PublishedExams.ToString("N0", vi), Unit: "đề", Bg: "#e5f7ef", Icon: "kpi-2"),
         (Label: "Tổng lượt thi", Value: Model.TotalAttempts.ToString("N0", vi), Unit: "lượt", Bg: "#f1ebfe", Icon: "kpi-3"),
-        (Label: "Điểm trung bình", Value: Model.AverageScore.ToString("N0", vi), Unit: "/ 495", Bg: "#fff2db", Icon: "kpi-4"),
+        (Label: "Điểm thô trung bình · số câu đúng", Value: Model.AverageScore.ToString("N0", vi), Unit: "", Bg: "#fff2db", Icon: "kpi-4"),
     };
     var me = (await SessionSvc.GetCurrentLoginInformations()).User;
     var firstDay = Model.Daily.FirstOrDefault()?.Label; var lastDay = Model.Daily.LastOrDefault()?.Label;

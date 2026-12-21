@@ -8,7 +8,8 @@ public class ToeicAttemptAnswerConfiguration : IEntityTypeConfiguration<ToeicAtt
 {
     public void Configure(EntityTypeBuilder<ToeicAttemptAnswer> builder)
     {
-        builder.ToTable("ToeicAttemptAnswers");
+        // Bảng có trigger khóa bài đã nộp: báo EF không dùng OUTPUT trực tiếp khi lưu.
+        builder.ToTable("ToeicAttemptAnswers", t => t.HasTrigger("TR_ToeicAttemptAnswers_LockSubmitted"));
 
         builder.HasOne(x => x.Attempt)
             .WithMany(x => x.Answers)

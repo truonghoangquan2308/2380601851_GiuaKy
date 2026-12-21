@@ -10,6 +10,7 @@
     var exams = (List<ExamListItemDto>)ViewBag.Exams; var sessions = (List<SessionDto>)ViewBag.Sessions;
     long? examId = ViewBag.ExamId, sessionId = ViewBag.SessionId; DateTime from = ViewBag.From, to = ViewBag.To;
     var days = (to.Date - from.Date).Days + 1;
+    var attemptResults = (List<SessionAttemptResultDto>)ViewBag.AttemptResults;
     string N(int? v) => v?.ToString("N0", vi) ?? "—";
     var empty = Model.TotalAttempts == 0;
     var opts = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
@@ -35,9 +36,9 @@
 
 <section class="t-stat4">
     <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#eaf0ff;color:#2456db">@TIcons.Svg("users")</span>Tổng lượt làm bài</div><div class="t-stat__value"><b>@Model.TotalAttempts.ToString("N0", vi)</b><span>lượt</span></div></div>
-    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#f1ebfe;color:#7c3aed">@TIcons.Svg("trend")</span>Điểm trung bình</div><div class="t-stat__value"><b>@N(Model.Average)</b><span>/ 495</span></div></div>
-    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#e5f7ef;color:#087552">@TIcons.Svg("up")</span>Điểm cao nhất</div><div class="t-stat__value"><b>@N(Model.Highest)</b><span>/ 495</span></div></div>
-    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#fff2db;color:#b45309">@TIcons.Svg("chev")</span>Điểm thấp nhất</div><div class="t-stat__value"><b>@N(Model.Lowest)</b><span>/ 495</span></div></div>
+    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#f1ebfe;color:#7c3aed">@TIcons.Svg("trend")</span>Điểm thô TB (số câu đúng)</div><div class="t-stat__value"><b>@N(Model.Average)</b></div></div>
+    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#e5f7ef;color:#087552">@TIcons.Svg("up")</span>Điểm thô cao nhất</div><div class="t-stat__value"><b>@N(Model.Highest)</b></div></div>
+    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#fff2db;color:#b45309">@TIcons.Svg("chev")</span>Điểm thô thấp nhất</div><div class="t-stat__value"><b>@N(Model.Lowest)</b></div></div>
 </section>
 
 @if (empty)
@@ -53,7 +54,7 @@ else
 {
     <section class="t-charts3">
         <div class="t-card t-chart"><h3>Lượt thi theo thời gian</h3><p>Lượt làm bài theo ngày</p><div class="t-chart__plot" id="ChartTrend"></div></div>
-        <div class="t-card t-chart"><h3>Phân bố điểm</h3><p>Thang điểm Reading / 495</p><div class="t-chart__plot" id="ChartBars"></div></div>
+        <div class="t-card t-chart"><h3>Phân bố điểm thô</h3><p>Số lượt theo khoảng số câu đúng; không quy đổi TOEIC</p><div class="t-chart__plot" id="ChartBars"></div></div>
         <div class="t-card t-chart"><h3>Tỷ lệ hoàn thành bài thi</h3><p>@Model.Completed.ToString("N0", vi) / @Model.TotalAttempts.ToString("N0", vi) lượt</p><div class="t-donut" id="ChartDonut"></div></div>
     </section>
     <section class="t-panel">
@@ -77,3 +78,28 @@ else
         </script>
     }
 }
+<section class="t-panel">
+    <div class="t-panel__head">
+        <h2>Kết quả từng lượt thi</h2>
+        <span class="t-fbar__note">Điểm thô là số câu đúng, không quy đổi TOEIC</span>
+    </div>
+    <table class="t-table">
+        <thead><tr><th>Sinh viên</th><th>Mã sinh viên</th><th>Trạng thái</th><th>Bắt đầu</th><th>Đã trả lời</th><th>Đúng</th><th>Bỏ trống</th><th>Điểm thô</th></tr></thead>
+        <tbody>
+        @foreach (var attempt in attemptResults)
+        {
+            <tr>
+                <td>@(string.IsNullOrWhiteSpace(attempt.StudentName) ? "—" : attempt.StudentName)</td>
+                <td>@(string.IsNullOrWhiteSpace(attempt.StudentCode) ? "—" : attempt.StudentCode)</td>
+                <td>@attempt.Status</td>
+                <td>@attempt.StartedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                <td>@(attempt.TotalQuestions - attempt.TotalUnanswered) / @attempt.TotalQuestions</td>
+                <td>@attempt.TotalCorrect</td>
+                <td>@attempt.TotalUnanswered</td>
+                <td>@attempt.RawScore / @attempt.TotalQuestions</td>
+            </tr>
+        }
+        @if (attemptResults.Count == 0) { <tr><td colspan="8" class="t-empty">Không có lượt thi trong bộ lọc đã chọn.</td></tr> }
+        </tbody>
+    </table>
+</section>

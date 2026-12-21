@@ -9,6 +9,19 @@
     <a asp-action="Index" class="t-btn t-btn--secondary">Quay lại danh sách</a>
 </div>
 
+<div class="t-modal" id="TImportPreview">
+    <div class="t-modal__box" style="max-width:760px">
+        <div class="t-modal__eyebrow">XEM TRƯỚC  /  ĐỀ DOCX</div>
+        <h3 id="PreviewTitle"></h3>
+        <p id="PreviewMeta"></p>
+        <div id="PreviewContent" style="max-height:520px;overflow:auto;text-align:left"></div>
+        <div class="t-modal__foot">
+            <button type="button" class="t-btn t-btn--ghost" data-close>Đóng</button>
+            <button type="button" class="t-btn" id="PreviewConfirmBtn">Xác nhận và lưu đề</button>
+        </div>
+    </div>
+</div>
+
 <section class="t-card t-steps" aria-label="Các bước import">
     <div class="t-step is-active" data-step="1"><span class="t-step__dot">1</span>Chọn tệp Word</div>
     <div class="t-step" data-step="2"><span class="t-step__dot">2</span>Kiểm tra và Import</div>
@@ -35,7 +48,7 @@
             </div>
             <div class="t-actions-row">
                 <button type="button" class="t-btn t-btn--ghost" id="ClearBtn" hidden>Bỏ chọn tệp</button>
-                <button type="button" class="t-btn is-disabled" id="CheckBtn" disabled>Kiểm tra và Import</button>
+                <button type="button" class="t-btn is-disabled" id="CheckBtn" disabled>Kiểm tra và xem trước</button>
             </div>
         </div>
 
@@ -54,7 +67,8 @@
             <div class="t-errlist" id="RErrors"></div>
             <div class="t-actions-row">
                 <button type="button" class="t-btn t-btn--ghost" id="AgainBtn" hidden>Chọn tệp khác</button>
-                <a class="t-btn" id="PreviewBtn" hidden>Xem trước đề thi</a>
+                <button type="button" class="t-btn t-btn--ghost" id="PreviewBtn" hidden>Xem bản xem trước</button>
+                <button type="button" class="t-btn" id="ConfirmBtn" hidden>Xác nhận và lưu đề</button>
             </div>
         </div>
     </section>

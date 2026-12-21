@@ -33,6 +33,14 @@ public class Startup
 
     public void ConfigureServices(IServiceCollection services)
     {
+        const long importLimit = 100 * 1024 * 1024;
+        services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+        {
+            options.MultipartBodyLengthLimit = importLimit;
+            options.ValueLengthLimit = 1024 * 1024;
+            options.MultipartHeadersLengthLimit = 1024 * 1024;
+        });
+
         // MVC
         services.AddControllersWithViews(
                 options =>

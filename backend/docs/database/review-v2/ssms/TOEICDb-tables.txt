@@ -1,0 +1,16 @@
+name|columns_count
+----|-------------
+StudentProfiles|6
+ToeicAttemptAnswers|6
+ToeicAttemptOptions|6
+ToeicAttemptQuestions|5
+ToeicExamAttempts|13
+ToeicExamImports|7
+ToeicExams|11
+ToeicExamSessions|9
+ToeicExamVersions|11
+ToeicPassageDocuments|7
+ToeicPassageGroups|7
+ToeicQuestionAnswerKeys|3
+ToeicQuestionOptions|6
+ToeicQuestions|9

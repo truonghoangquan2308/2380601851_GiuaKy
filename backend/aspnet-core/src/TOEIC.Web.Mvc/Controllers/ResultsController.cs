@@ -21,6 +21,8 @@ public class ResultsController : TOEICControllerBase
         ViewBag.Exams = (await _exams.GetList(new GetExamsInput { PageSize = 100 })).Items;
         ViewBag.Sessions = await _sessions.GetList(null);
         ViewBag.ExamId = examId; ViewBag.SessionId = sessionId; ViewBag.From = from; ViewBag.To = to;
-        return View(await _stats.GetStats(new StatsInput { ExamId = examId, SessionId = sessionId, From = from, To = to }));
+        var input = new StatsInput { ExamId = examId, SessionId = sessionId, From = from, To = to };
+        ViewBag.AttemptResults = await _stats.GetAttemptResults(input);
+        return View(await _stats.GetStats(input));
     }
 }

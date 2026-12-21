@@ -7,6 +7,7 @@ using Abp.Authorization;
 using Abp.Domain.Repositories;
 using Abp.UI;
 using Microsoft.EntityFrameworkCore;
+using TOEIC.Authorization.Roles;
 using TOEIC.Entities;
 
 namespace TOEIC.Toeic;
@@ -27,7 +28,7 @@ public class ExamSessionAppService : TOEICAppServiceBase, IExamSessionAppService
     private readonly IRepository<ToeicExamVersion, long> _versions;
     public ExamSessionAppService(IRepository<ToeicExamSession, long> sessions, IRepository<ToeicExamVersion, long> versions) { _sessions = sessions; _versions = versions; }
 
-    private IQueryable<ToeicExamSession> Query() => _sessions.GetAll().Include(s => s.ExamVersion).ThenInclude(v => v.Exam);
+    private IQueryable<ToeicExamSession> Query() => _sessions.GetAll().IgnoreQueryFilters().Include(s => s.ExamVersion).ThenInclude(v => v.Exam);
 
     static SessionDto Map(ToeicExamSession s) => new()
     {
@@ -46,13 +47,18 @@ public class ExamSessionAppService : TOEICAppServiceBase, IExamSessionAppService
 
     public async Task<List<SessionDto>> GetList(string status)
     {
+        await EnsureLecturerAccessAsync();
         await CloseExpired();
         var q = Query();
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ExamSessionStatus>(status, out var st)) q = q.Where(s => s.Status == st);
         return (await q.OrderByDescending(s => s.StartAt).ToListAsync()).Select(Map).ToList();
     }
 
-    public async Task<SessionDto> Get(long id) => Map(await Query().FirstOrDefaultAsync(s => s.Id == id) ?? throw new UserFriendlyException("Không tìm thấy ca thi."));
+    public async Task<SessionDto> Get(long id)
+    {
+        await EnsureLecturerAccessAsync();
+        return Map(await Query().FirstOrDefaultAsync(s => s.Id == id) ?? throw new UserFriendlyException("Không tìm thấy ca thi."));
+    }
 
     static void ValidateInput(SaveSessionInput i)
     {
@@ -64,6 +70,7 @@ public class ExamSessionAppService : TOEICAppServiceBase, IExamSessionAppService
 
     public async Task<SessionDto> Save(SaveSessionInput input)
     {
+        await EnsureLecturerAccessAsync();
         ValidateInput(input);
         var vid = await _versions.GetAll().Where(v => v.ExamId == input.ExamId && !v.Exam.IsDeleted).OrderByDescending(v => v.VersionNumber).Select(v => (long?)v.Id).FirstOrDefaultAsync()
             ?? throw new UserFriendlyException("Không tìm thấy đề thi.");
@@ -81,15 +88,18 @@ public class ExamSessionAppService : TOEICAppServiceBase, IExamSessionAppService
 
     public async Task Activate(long id)
     {
+        await EnsureLecturerAccessAsync();
         var s = await Query().FirstOrDefaultAsync(x => x.Id == id) ?? throw new UserFriendlyException("Không tìm thấy ca thi.");
         if (s.Status != ExamSessionStatus.Draft && s.Status != ExamSessionStatus.Closed) throw new UserFriendlyException("Chỉ kích hoạt được ca thi ở trạng thái bản nháp hoặc đã ngừng.");
         if (s.ExamVersion.Status != ExamVersionStatus.Published) throw new UserFriendlyException("Đề thi chưa được xuất bản. Hãy xuất bản đề trước khi kích hoạt ca thi.");
+        if (s.ExamVersion.Exam.IsDeleted) throw new UserFriendlyException("Đề thi của ca này đã bị xóa.");
         if (s.EndAt <= DateTime.Now) throw new UserFriendlyException("Khung giờ ca thi đã qua.");
         s.Status = ExamSessionStatus.Active;
     }
 
     public async Task Stop(long id)
     {
+        await EnsureLecturerAccessAsync();
         var s = await _sessions.GetAsync(id);
         if (s.Status != ExamSessionStatus.Active && s.Status != ExamSessionStatus.Scheduled) throw new UserFriendlyException("Chỉ ngừng được ca thi đang hoạt động.");
         s.Status = ExamSessionStatus.Closed;
@@ -100,6 +110,7 @@ public interface IStatsAppService : IApplicationService
 {
     Task<DashboardDto> GetDashboard();
     Task<StatsDto> GetStats(StatsInput input);
+    Task<List<SessionAttemptResultDto>> GetAttemptResults(StatsInput input);
 }
 
 [AbpAuthorize]
@@ -110,13 +121,52 @@ public class StatsAppService : TOEICAppServiceBase, IStatsAppService
     private readonly IRepository<ToeicExamSession, long> _sessions;
     private readonly IRepository<ToeicExamAttempt, long> _attempts;
     private readonly IRepository<ToeicAttemptAnswer, long> _answers;
-    public StatsAppService(IRepository<ToeicExam, long> exams, IRepository<ToeicExamVersion, long> versions, IRepository<ToeicExamSession, long> sessions, IRepository<ToeicExamAttempt, long> attempts, IRepository<ToeicAttemptAnswer, long> answers)
-    { _exams = exams; _versions = versions; _sessions = sessions; _attempts = attempts; _answers = answers; }
+    private readonly IRepository<StudentProfile, long> _studentProfiles;
+    public StatsAppService(IRepository<ToeicExam, long> exams, IRepository<ToeicExamVersion, long> versions, IRepository<ToeicExamSession, long> sessions, IRepository<ToeicExamAttempt, long> attempts, IRepository<ToeicAttemptAnswer, long> answers, IRepository<StudentProfile, long> studentProfiles)
+    { _exams = exams; _versions = versions; _sessions = sessions; _attempts = attempts; _answers = answers; _studentProfiles = studentProfiles; }
 
-    // Thang điểm Reading 5-495 quy đổi tuyến tính từ số câu đúng/tổng câu (xấp xỉ, thay bằng bảng quy đổi chính thức nếu có)
-    static int Scaled(decimal raw, int total) => total <= 0 ? 0 : (int)Math.Round(raw / total * 495m);
+    public async Task<List<SessionAttemptResultDto>> GetAttemptResults(StatsInput input)
+    {
+        await EnsureLecturerAccessAsync();
+        var from = (input.From ?? DateTime.Now.Date.AddDays(-6)).Date;
+        var to = (input.To ?? DateTime.Now.Date).Date.AddDays(1);
+        var query = _attempts.GetAll()
+            .Include(a => a.StudentUser)
+            .Where(a => a.StartedAt >= from && a.StartedAt < to);
+        if (input.SessionId is > 0) query = query.Where(a => a.SessionId == input.SessionId);
+        if (input.ExamId is > 0) query = query.Where(a => a.ExamVersion.ExamId == input.ExamId);
 
-    static readonly (string Label, int Min, int Max)[] Bands = { ("0–99", 0, 99), ("100–199", 100, 199), ("200–299", 200, 299), ("300–399", 300, 399), ("400–495", 400, 495) };
+        var attempts = await query.OrderByDescending(a => a.StartedAt).Take(250).ToListAsync();
+        if (attempts.Count == 0) return new List<SessionAttemptResultDto>();
+
+        var userIds = attempts.Select(a => a.StudentUserId).Distinct().ToList();
+        var profileCodes = await _studentProfiles.GetAll()
+            .Where(p => userIds.Contains(p.UserId))
+            .ToDictionaryAsync(p => p.UserId, p => p.StudentCode);
+
+        return attempts.Select(a => new SessionAttemptResultDto
+        {
+            AttemptId = a.Id,
+            StudentName = string.Join(" ", new[] { a.StudentUser.Name, a.StudentUser.Surname }.Where(n => !string.IsNullOrWhiteSpace(n))),
+            StudentCode = profileCodes.TryGetValue(a.StudentUserId, out var code) ? code : null,
+            Status = a.Status.ToString(),
+            StartedAt = a.StartedAt,
+            SubmittedAt = a.SubmittedAt,
+            TotalQuestions = a.ExamVersion.TotalQuestions,
+            TotalCorrect = a.TotalCorrect,
+            TotalIncorrect = a.TotalIncorrect,
+            TotalUnanswered = a.TotalUnanswered,
+            RawScore = a.RawScore
+        }).ToList();
+    }
+
+    static readonly (string Label, int Min, int Max)[] Bands =
+    {
+        ("0–24", 0, 24),
+        ("25–49", 25, 49),
+        ("50–74", 50, 74),
+        ("75–100", 75, 100)
+    };
 
     private static List<BucketDto> Buckets(IEnumerable<int> scores) =>
         Bands.Select(b => new BucketDto { Label = b.Label, Count = scores.Count(s => s >= b.Min && s <= b.Max) }).ToList();
@@ -131,6 +181,7 @@ public class StatsAppService : TOEICAppServiceBase, IStatsAppService
 
     public async Task<DashboardDto> GetDashboard()
     {
+        await EnsureLecturerAccessAsync();
         var latest = _versions.GetAll().Where(v => !v.Exam.IsDeleted && v.VersionNumber == _versions.GetAll().Where(x => x.ExamId == v.ExamId).Max(x => x.VersionNumber));
         var now = DateTime.Now;
         var d = new DashboardDto
@@ -142,7 +193,7 @@ public class StatsAppService : TOEICAppServiceBase, IStatsAppService
         };
         var done = _attempts.GetAll().Where(a => a.Status != AttemptStatus.InProgress);
         d.TotalAttempts = await done.CountAsync();
-        var scores = (await done.Select(a => new { a.RawScore, a.ExamVersion.TotalQuestions }).ToListAsync()).Select(a => Scaled(a.RawScore, a.TotalQuestions)).ToList();
+        var scores = (await done.Select(a => new { a.RawScore }).ToListAsync()).Select(a => (int)Math.Round(a.RawScore)).ToList();
         d.AverageScore = scores.Count == 0 ? 0 : (int)Math.Round(scores.Average());
         d.Buckets = Buckets(scores);
         var from = now.Date.AddDays(-6);
@@ -161,6 +212,7 @@ public class StatsAppService : TOEICAppServiceBase, IStatsAppService
 
     public async Task<StatsDto> GetStats(StatsInput input)
     {
+        await EnsureLecturerAccessAsync();
         var to = (input.To ?? DateTime.Now).Date.AddDays(1);
         var from = (input.From ?? DateTime.Now.Date.AddDays(-6)).Date;
         var q = _attempts.GetAll().Where(a => a.StartedAt >= from && a.StartedAt < to);
@@ -168,7 +220,7 @@ public class StatsAppService : TOEICAppServiceBase, IStatsAppService
         if (input.ExamId is > 0) q = q.Where(a => a.ExamVersion.ExamId == input.ExamId);
         var all = await q.Select(a => new { a.Id, a.StartedAt, a.Status, a.RawScore, a.ExamVersion.TotalQuestions }).ToListAsync();
         var done = all.Where(a => a.Status != AttemptStatus.InProgress).ToList();
-        var scores = done.Select(a => Scaled(a.RawScore, a.TotalQuestions)).ToList();
+        var scores = done.Select(a => (int)Math.Round(a.RawScore)).ToList();
         var r = new StatsDto
         {
             TotalAttempts = all.Count, Completed = done.Count, CompletionRate = all.Count == 0 ? 0 : Math.Round(done.Count * 100.0 / all.Count, 1),

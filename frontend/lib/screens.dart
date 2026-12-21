@@ -1,98 +1,78 @@
-import 'package:flutter/material.dart';
-import 'data.dart';
+import 'package:material_ui/material_ui.dart';
+import 'app_state.dart';
+import 'api_service.dart';
 import 'exam.dart';
-import 'main.dart';
 import 'widgets.dart';
 
-class Avatar extends StatelessWidget {
-  final double size;
-  const Avatar({super.key, required this.size});
-  @override
-  Widget build(BuildContext c) => Container(width: size, height: size, decoration: const BoxDecoration(color: Color(0xFFD7E1FA), shape: BoxShape.circle), child: Icon(Icons.face_3, size: size * .8, color: const Color(0xFF3B4A6B)));
-}
-
-class SectionHead extends StatelessWidget {
-  final String title;
-  final int goTab;
-  const SectionHead(this.title, this.goTab, {super.key});
-  @override
-  Widget build(BuildContext c) => Padding(
-        padding: const EdgeInsets.fromLTRB(0, 24, 0, 12),
-        child: Row(children: [
-          Expanded(child: Text(title, style: t(22, w: FontWeight.w800))),
-          InkWell(onTap: () => tab.value = goTab, child: Row(children: [Text('Xem tất cả', style: t(14, w: FontWeight.w700, c: action)), const Icon(Icons.chevron_right, color: action, size: 20)])),
-        ]),
-      );
-}
-
-void openDetail(BuildContext c, Exam e) => Navigator.push(c, MaterialPageRoute(builder: (_) => ExamDetail(e)));
-
-class HomeTab extends StatelessWidget {
+class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
-  Widget stat(IconData i, String v, String l) => Expanded(child: Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(i, color: action, size: 18), const SizedBox(height: 6), Text(v, style: t(24, w: FontWeight.w800)), Text(l, style: t(12.5, c: muted))]), pad: const EdgeInsets.all(12), radius: 14));
-
   @override
-  Widget build(BuildContext c) => ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 20), children: [
-        Row(children: [
-          const Avatar(size: 52),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Chào buổi sáng,', style: t(14, c: muted)), Text('Nguyễn Minh Anh', style: t(21, w: FontWeight.w800))])),
-          IconTile(Icons.notifications_none, size: 48, onTap: () => sheet(c, (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Thông báo', style: t(26, w: FontWeight.w800)),
-                const SizedBox(height: 14),
-                Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Đề Reading mới đã được mở', style: t(16, w: FontWeight.w700, c: action)), const SizedBox(height: 4), Text('Bạn có thể tham gia TOEIC Reading Practice 01 trong mục Đề thi.', style: t(14, c: muted, h: 1.4))]), color: selected, line: null, radius: 14),
-                const SizedBox(height: 14),
-                Btn('Xem đề thi', () { Navigator.pop(c); tab.value = 1; }, primary: false),
-                const SizedBox(height: 10),
-                Btn('Đóng', () => Navigator.pop(c), primary: false),
-              ]))),
-        ]),
-        const SizedBox(height: 16),
-        Box(Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Eyebrow('Luyện thi Reading', color: Color(0xFFAEBEE0)),
-            const SizedBox(height: 6),
-            Text('Sẵn sàng chinh phục TOEIC Reading?', style: t(24, w: FontWeight.w800, c: Colors.white, h: 1.15)),
-            const SizedBox(height: 16),
-            SizedBox(width: 170, child: Btn('Bắt đầu luyện thi', () => openDetail(c, exams[0]))),
-          ])),
-          const SizedBox(width: 8),
-          const Icon(Icons.auto_stories, size: 92, color: Color(0xFFFFF6E3)),
-        ]), color: navy, line: null, radius: 20, pad: const EdgeInsets.all(20)),
-        const SizedBox(height: 8),
-        Row(children: [stat(Icons.check, '03', 'Đã hoàn thành'), const SizedBox(width: 8), stat(Icons.gps_fixed, '74/100', 'Điểm TB'), const SizedBox(width: 8), stat(Icons.schedule, '78/100', 'Bài gần nhất')]),
-        SectionHead('Đề thi mới', 1),
-        ExamRow(exams[0]),
-        SectionHead('Lịch sử gần đây', 2),
-        HistRow(history[0]),
-      ]);
+  State<HomeTab> createState() => _HomeTabState();
 }
 
-class ExamRow extends StatelessWidget {
-  final Exam e;
-  const ExamRow(this.e, {super.key});
+class _HomeTabState extends State<HomeTab> {
+  late Future<List<ApiSession>> _sessions;
+
   @override
-  Widget build(BuildContext c) => InkWell(
-        onTap: () => openDetail(c, e),
-        child: Box(Row(children: [
-          const IconTile(Icons.description_outlined, size: 44),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(e.title, style: t(16, w: FontWeight.w800)), Text('${e.questions} câu · ${e.minutes} phút', style: t(13.5, c: muted))])),
-          const Icon(Icons.chevron_right, color: action),
-        ]), pad: const EdgeInsets.all(12), radius: 14),
+  void initState() {
+    super.initState();
+    _sessions = ApiService().getAvailableSessions();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _sessions = ApiService().getAvailableSessions());
+    await _sessions;
+  }
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(20),
+          children: [
+            Row(children: [
+              const Avatar(size: 52),
+              const SizedBox(width: 12),
+              Expanded(child: ValueListenableBuilder<String>(valueListenable: signedInUser, builder: (_, name, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Xin chào,', style: t(14, c: muted)),
+                    Text(name.isEmpty ? 'Sinh viên' : name, style: t(20, w: FontWeight.w800)),
+                  ]))),
+            ]),
+            const SizedBox(height: 18),
+            Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Eyebrow('Cổng thi TOEIC Reading', color: Color(0xFFAEBEE0)),
+              const SizedBox(height: 8),
+              Text('Các kỳ thi được mở cho bạn', style: t(23, w: FontWeight.w800, c: Colors.white)),
+              const SizedBox(height: 8),
+              Text('Thông tin được tải trực tiếp từ máy chủ.', style: t(14, c: const Color(0xFFAEBEE0))),
+            ]), color: navy, line: null),
+            const SizedBox(height: 20),
+            Text('Ca thi đang mở', style: t(21, w: FontWeight.w800)),
+            const SizedBox(height: 10),
+            FutureBuilder<List<ApiSession>>(
+              future: _sessions,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()));
+                }
+                if (snapshot.hasError) return _LoadError(message: snapshot.error.toString(), onRetry: _refresh);
+                final sessions = snapshot.data ?? const <ApiSession>[];
+                if (sessions.isEmpty) {
+                  return const Box(Text('Hiện chưa có ca thi nào đang mở cho tài khoản này.'));
+                }
+                return Column(children: [
+                  for (final session in sessions)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _SessionCard(session: session, onTap: () => openSession(context, session)),
+                    ),
+                ]);
+              },
+            ),
+          ],
+        ),
       );
-}
-
-class HistRow extends StatelessWidget {
-  final Attempt a;
-  const HistRow(this.a, {super.key});
-  @override
-  Widget build(BuildContext c) => Box(Row(children: [
-        const IconTile(Icons.schedule, size: 44),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(a.examTitle, style: t(16, w: FontWeight.w800)), Text(a.date, style: t(13.5, c: muted))])),
-        Pill('${a.correct}/100'),
-      ]), pad: const EdgeInsets.all(12), radius: 14);
 }
 
 class ExamsTab extends StatefulWidget {
@@ -102,153 +82,215 @@ class ExamsTab extends StatefulWidget {
 }
 
 class _ExamsTabState extends State<ExamsTab> {
-  bool newest = true;
-  String q = '';
-
-  void filter() => sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Bộ lọc đề thi', style: t(24, w: FontWeight.w800)),
-        const SizedBox(height: 6),
-        Text('Sắp xếp theo thời gian phát hành', style: t(14.5, c: muted)),
-        const SizedBox(height: 14),
-        Btn('Mới nhất trước', () { setState(() => newest = true); Navigator.pop(c); }, primary: false),
-        const SizedBox(height: 10),
-        Btn('Cũ nhất trước', () { setState(() => newest = false); Navigator.pop(c); }, primary: false),
-        const SizedBox(height: 10),
-        Btn('Đóng bộ lọc', () => Navigator.pop(c)),
-      ]));
+  late Future<List<ApiSession>> _sessions;
+  String _keyword = '';
 
   @override
-  Widget build(BuildContext c) {
-    final list = exams.where((e) => e.title.toLowerCase().contains(q.toLowerCase())).toList();
-    if (!newest) list.sort((a, b) => a.code.compareTo(b.code));
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
-        color: Colors.white,
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-        width: double.infinity,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Đề thi', style: t(28, w: FontWeight.w800)), Text('Các đề được giảng viên mở cho bạn.', style: t(14.5, c: muted))]),
-      ),
-      Expanded(
-        child: ListView(padding: const EdgeInsets.all(20), children: [
-          Row(children: [
-            Expanded(
-              child: TextField(
-                onChanged: (v) => setState(() => q = v),
-                decoration: InputDecoration(hintText: 'Tìm kiếm đề thi', prefixIcon: const Icon(Icons.search, color: muted), filled: true, fillColor: Colors.white, contentPadding: EdgeInsets.zero, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: border)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: border))),
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconTile(Icons.tune, size: 48, onTap: filter),
-          ]),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(child: Text('${list.length} đề có thể tham gia', style: t(13.5, c: muted))),
-            InkWell(onTap: filter, child: Row(children: [Text(newest ? 'Mới nhất' : 'Cũ nhất', style: t(14, w: FontWeight.w700, c: action)), const SizedBox(width: 4), const Icon(Icons.filter_list, size: 16, color: action)])),
-          ]),
-          const SizedBox(height: 12),
-          for (final e in list) Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Expanded(child: Eyebrow('Reading / ${e.code}')), const Pill('Có thể tham gia', bg: successBg, fg: success)]),
-              const SizedBox(height: 8),
-              Text(e.title, style: t(19, w: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text('${e.questions} câu  ·  ${e.minutes} phút', style: t(14.5, c: muted)),
-              const SizedBox(height: 4),
-              Text('Phát hành: ${e.published}', style: t(13, c: muted)),
-              const SizedBox(height: 12),
-              Btn('Xem chi tiết', () => openDetail(c, e), primary: false),
-            ])),
-          ),
-        ]),
-      ),
-    ]);
+  void initState() {
+    super.initState();
+    _sessions = ApiService().getAvailableSessions();
   }
-}
 
-class HistoryTab extends StatelessWidget {
-  const HistoryTab({super.key});
+  Future<void> _refresh() async {
+    setState(() => _sessions = ApiService().getAvailableSessions());
+    await _sessions;
+  }
+
   @override
-  Widget build(BuildContext c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
+          width: double.infinity,
           color: Colors.white,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-          width: double.infinity,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Lịch sử thi', style: t(28, w: FontWeight.w800)), Text('Xem lại các lần làm bài đã hoàn thành.', style: t(14.5, c: muted))]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Ca thi', style: t(28, w: FontWeight.w800)),
+            Text('Các ca đang mở từ hệ thống thi.', style: t(14.5, c: muted)),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+          child: TextField(
+            onChanged: (value) => setState(() => _keyword = value.trim().toLowerCase()),
+            decoration: InputDecoration(
+              hintText: 'Tìm ca thi hoặc đề thi',
+              prefixIcon: const Icon(Icons.search, color: muted),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: border)),
+            ),
+          ),
         ),
         Expanded(
-          child: ListView(padding: const EdgeInsets.all(20), children: [
-            for (final a in history) Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [Expanded(child: Text(a.date, style: t(13.5, w: FontWeight.w700, c: muted))), Pill('${a.correct}/100')]),
-                const SizedBox(height: 6),
-                Text(a.examTitle, style: t(18, w: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text('${a.correct} câu đúng · ${a.duration}', style: t(14.5, c: muted)),
-                const SizedBox(height: 12),
-                Btn('Xem chi tiết', () => Navigator.push(c, MaterialPageRoute(builder: (_) => ResultPage(title: a.examTitle, correct: a.correct, secs: a.secs))), primary: false),
-              ])),
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: FutureBuilder<List<ApiSession>>(
+              future: _sessions,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) return _LoadError(message: snapshot.error.toString(), onRetry: _refresh);
+                final sessions = (snapshot.data ?? const <ApiSession>[])
+                    .where((session) => '${session.name} ${session.examTitle}'.toLowerCase().contains(_keyword))
+                    .toList();
+                if (sessions.isEmpty) {
+                  return ListView(children: const [SizedBox(height: 120), Center(child: Text('Không có ca thi phù hợp.'))]);
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: sessions.length,
+                  itemBuilder: (context, index) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _SessionCard(session: sessions[index], onTap: () => openSession(context, sessions[index])),
+                  ),
+                );
+              },
             ),
-          ]),
+          ),
         ),
       ]);
 }
 
-class ExamDetail extends StatelessWidget {
-  final Exam e;
-  const ExamDetail(this.e, {super.key});
+class _SessionCard extends StatelessWidget {
+  final ApiSession session;
+  final VoidCallback onTap;
+  const _SessionCard({required this.session, required this.onTap});
+
   @override
-  Widget build(BuildContext c) => Scaffold(
-        body: SafeArea(
-          child: Column(children: [
-            Expanded(
-              child: ListView(padding: const EdgeInsets.all(20), children: [
-                const PageHead('Chi tiết đề thi'),
-                const SizedBox(height: 16),
-                Box(Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Eyebrow('Đề thi Reading', color: Color(0xFFAEBEE0)),
-                    const SizedBox(height: 6),
-                    Text(e.title, style: t(24, w: FontWeight.w800, c: Colors.white, h: 1.15)),
-                    const SizedBox(height: 6),
-                    Text('${e.questions} câu · ${e.minutes} phút', style: t(14, c: const Color(0xFFAEBEE0))),
-                  ])),
-                  const Icon(Icons.auto_stories, size: 76, color: Color(0xFFFFF6E3)),
-                ]), color: navy, line: null, radius: 20, pad: const EdgeInsets.all(18)),
-                const SizedBox(height: 14),
-                Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Cấu trúc bài thi', style: t(20, w: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  for (final p in parts) Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(children: [Pill('Part ${p.$1}'), const SizedBox(width: 8), Expanded(child: Text(p.$2, style: t(15))), Text('${p.$3} câu', style: t(15, w: FontWeight.w700, c: muted))]),
-                  ),
-                ])),
-                const SizedBox(height: 14),
-                Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Lưu ý trước khi thi', style: t(17, w: FontWeight.w800, c: warn)),
-                  const SizedBox(height: 8),
-                  for (final s in ['Kiểm tra kết nối trước khi thi.', 'Không thể đổi đáp án sau khi nộp bài hoặc hết giờ.', 'Hệ thống tự động thu bài khi hết thời gian.'])
-                    Padding(padding: const EdgeInsets.only(top: 6), child: Text('•  $s', style: t(14.5, c: warn, h: 1.4))),
-                ]), color: warnBg, line: null, radius: 16),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Btn('Bắt đầu làm bài', () => sheet(c, (s) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Eyebrow('Sẵn sàng làm bài'),
-                    const SizedBox(height: 6),
-                    Text('Bắt đầu bài thi?', style: t(26, w: FontWeight.w800)),
-                    const SizedBox(height: 8),
-                    Text('Bạn có ${e.minutes} phút cho ${e.questions} câu. Đồng hồ bắt đầu ngay khi bạn xác nhận.', style: t(15, c: muted, h: 1.4)),
-                    const SizedBox(height: 18),
-                    Btn('Bắt đầu làm bài', () { Navigator.pop(s); answers.clear(); Navigator.push(c, MaterialPageRoute(builder: (_) => ExamPage(e))); }),
-                    const SizedBox(height: 10),
-                    Btn('Chưa bắt đầu', () => Navigator.pop(s), primary: false),
-                  ]))),
-            ),
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Eyebrow(session.name)),
+            const Pill('Đang mở', bg: successBg, fg: success),
+          ]),
+          const SizedBox(height: 8),
+          Text(session.examTitle, style: t(19, w: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text('${session.totalQuestions} câu · ${session.durationMinutes} phút', style: t(14, c: muted)),
+          const SizedBox(height: 4),
+          Text('Đóng lúc ${session.endAt.toLocal()}', style: t(12.5, c: muted)),
+          const SizedBox(height: 12),
+          Btn('Xem hướng dẫn', onTap, primary: false),
+        ])),
+      );
+}
+
+void openSession(BuildContext context, ApiSession session) {
+  Navigator.push(context, MaterialPageRoute(builder: (_) => ExamDetail(session: session)));
+}
+
+class HistoryTab extends StatefulWidget {
+  const HistoryTab({super.key});
+  @override
+  State<HistoryTab> createState() => _HistoryTabState();
+}
+
+class _HistoryTabState extends State<HistoryTab> {
+  late Future<List<AttemptHistory>> _attempts;
+
+  @override
+  void initState() {
+    super.initState();
+    _attempts = ApiService().getMyAttempts();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _attempts = ApiService().getMyAttempts());
+    await _attempts;
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Container(
+          width: double.infinity,
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Lịch sử thi', style: t(28, w: FontWeight.w800)),
+            Text('Lượt thi và kết quả do Backend lưu.', style: t(14.5, c: muted)),
           ]),
         ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: FutureBuilder<List<AttemptHistory>>(
+              future: _attempts,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+                if (snapshot.hasError) return _LoadError(message: snapshot.error.toString(), onRetry: _refresh);
+                final attempts = snapshot.data ?? const <AttemptHistory>[];
+                if (attempts.isEmpty) {
+                  return ListView(children: const [SizedBox(height: 120), Center(child: Text('Chưa có lượt thi.'))]);
+                }
+                return ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    for (final attempt in attempts)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(child: Text(attempt.sessionName, style: t(16, w: FontWeight.w800))),
+                            Pill(attempt.status == 'InProgress' ? 'Đang làm' : attempt.status),
+                          ]),
+                          const SizedBox(height: 6),
+                          Text(attempt.examTitle, style: t(14, c: muted)),
+                          const SizedBox(height: 4),
+                          if (attempt.status == 'InProgress')
+                            Btn('Tiếp tục làm bài', () => Navigator.push(context, MaterialPageRoute(builder: (_) => _resumeAttempt(attempt))))
+                          else ...[
+                            Text('Điểm thô: ${attempt.rawScore} / ${attempt.totalQuestions} câu', style: t(14, w: FontWeight.w700)),
+                            const SizedBox(height: 10),
+                            Btn('Xem kết quả', () async {
+                              try {
+                                final result = await ApiService().getResult(attempt.attemptId);
+                                if (context.mounted) {
+                                  Navigator.push(context, MaterialPageRoute(builder: (_) => ResultPage(result: result, examTitle: attempt.examTitle)));
+                                }
+                              } catch (error) {
+                                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+                              }
+                            }, primary: false),
+                          ],
+                        ])),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ]);
+
+  Widget _resumeAttempt(AttemptHistory history) => FutureBuilder<AttemptInfo>(
+        future: ApiService().getAttempt(history.attemptId),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return Scaffold(body: Center(child: Text(snapshot.error.toString())));
+          if (!snapshot.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return ExamPage(attempt: snapshot.data!);
+        },
+      );
+}
+
+class _LoadError extends StatelessWidget {
+  final String message;
+  final Future<void> Function() onRetry;
+  const _LoadError({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const SizedBox(height: 60),
+          const Icon(Icons.cloud_off_outlined, size: 44, color: danger),
+          const SizedBox(height: 12),
+          Text('Không tải được dữ liệu từ máy chủ.', textAlign: TextAlign.center, style: t(16, w: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center, style: t(13, c: muted)),
+          const SizedBox(height: 16),
+          Btn('Thử lại', onRetry),
+        ],
       );
 }

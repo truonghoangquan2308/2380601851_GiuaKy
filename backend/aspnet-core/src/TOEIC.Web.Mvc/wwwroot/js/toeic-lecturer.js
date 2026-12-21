@@ -69,7 +69,7 @@ window.T = (function () {
     for (var k = 0; k < 4; k++) { var gy = 4 + ph * k / 3; s += '<line x1="0" x2="' + W + '" y1="' + gy + '" y2="' + gy + '" stroke="#e1e8f3" stroke-dasharray="3 3"/>'; }
     values.forEach(function (v, i) {
       var h = v / max * ph, cx = gap * i + gap / 2;
-      s += '<rect x="' + (cx - bw / 2) + '" y="' + (4 + ph - h) + '" width="' + bw + '" height="' + h + '" rx="4" fill="' + (i === top && v > 0 ? "#2456db" : "#8fb0f9") + '"/><text x="' + cx + '" y="' + (H - 5) + '" font-size="9" fill="#52627c" text-anchor="' + (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') + '">' + T.esc(labels[i]) + "</text>";
+      s += '<rect x="' + (cx - bw / 2) + '" y="' + (4 + ph - h) + '" width="' + bw + '" height="' + h + '" rx="4" fill="' + (i === top && v > 0 ? "#2456db" : "#8fb0f9") + '"/><text x="' + cx + '" y="' + (H - 5) + '" font-size="9" fill="#52627c" text-anchor="' + (i === 0 ? 'start' : i === values.length - 1 ? 'end' : 'middle') + '">' + T.esc(labels[i]) + "</text>";
     });
     $(el).html(s + "</svg>");
   };

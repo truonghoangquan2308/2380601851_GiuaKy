@@ -17,6 +17,10 @@ public class Program
             .ConfigureWebHostDefaults(webBuilder =>
             {
                 webBuilder.UseStartup<Startup>();
+                webBuilder.ConfigureKestrel(options =>
+                {
+                    options.Limits.MaxRequestBodySize = 100 * 1024 * 1024;
+                });
             })
             .UseCastleWindsor(IocManager.Instance.IocContainer);
 }

@@ -45,7 +45,7 @@ Part 5 = câu 1–30, Part 6 = 31–46, Part 7 = 47–100. Lỗi kiểm tra: thi
 
 ## 4. Điểm cần biết
 
-- Thang điểm 495: quy đổi tuyến tính từ số câu đúng (`điểm = đúng/tổng × 495`), xấp xỉ, vì DB chỉ lưu số câu đúng. Thay bằng bảng quy đổi chính thức nếu có.
+- Điểm hiển thị là RawScore (số câu đúng) hoặc số câu đúng trên tổng số câu; không quy đổi sang thang TOEIC 495.
 - Chưa có app sinh viên nên chưa có bài làm; thống kê và dashboard sẽ trống tới khi có dữ liệu.
 - `Models/Dashboard/DashboardMockData.cs` không còn được dùng (giữ lại, không xóa).
 - Dữ liệu thử còn trong DB: 1 đề (TR-002, đã xuất bản, đã sửa đáp án câu 1 thành C) và 1 ca thi đang hoạt động, tạo khi kiểm thử; 1 đề cũ TR-001 đã đánh dấu xóa mềm.

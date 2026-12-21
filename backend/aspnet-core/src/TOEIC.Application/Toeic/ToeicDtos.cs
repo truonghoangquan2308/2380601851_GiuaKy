@@ -93,6 +93,8 @@ public class ImportResultDto
     public bool Ok { get; set; }
     public string FileName { get; set; }
     public long FileSize { get; set; }
+    public string PreviewToken { get; set; }
+    public ExamDetailDto Preview { get; set; }
     public int Total { get; set; }
     public int Part5 { get; set; }
     public int Part6 { get; set; }
@@ -164,4 +166,102 @@ public class StatsDto
     public List<DailyPointDto> Daily { get; set; } = new();
     public List<BucketDto> Buckets { get; set; } = new();
     public List<WrongQuestionDto> TopWrong { get; set; } = new();
+}
+
+public class StartAttemptInput { public long SessionId { get; set; } }
+
+public class SaveAttemptAnswerInput
+{
+    public long AttemptId { get; set; }
+    public long QuestionId { get; set; }
+    /// <summary>null = hủy lựa chọn.</summary>
+    public long? OptionId { get; set; }
+}
+
+public class SubmitAttemptInput { public long AttemptId { get; set; } }
+
+public class AttemptDto
+{
+    public long Id { get; set; }
+    public long SessionId { get; set; }
+    public string ExamTitle { get; set; }
+    public string Status { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime DeadlineAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+}
+
+public class AttemptQuestionDto
+{
+    public long Id { get; set; }
+    public long QuestionId { get; set; }
+    public int PartNumber { get; set; }
+    public int QuestionNumber { get; set; }
+    public int DisplayOrder { get; set; }
+    public string Text { get; set; }
+    public string PlaceholderKey { get; set; }
+    public long? PassageGroupId { get; set; }
+    public string PassageTitle { get; set; }
+    public string PassageText { get; set; }
+    public long? SelectedOptionId { get; set; }
+    public List<AttemptOptionDto> Options { get; set; } = new();
+}
+
+public class AttemptOptionDto
+{
+    public long OptionId { get; set; }
+    public int DisplayOrder { get; set; }
+    public string DisplayLabel { get; set; }
+    public string Content { get; set; }
+}
+
+public class HintDto
+{
+    public bool HasHint { get; set; }
+    public string HintText { get; set; }
+}
+
+public class AttemptResultDto
+{
+    public long AttemptId { get; set; }
+    public string Status { get; set; }
+    public int TotalQuestions { get; set; }
+    public int TotalAnswered { get; set; }
+    public int TotalCorrect { get; set; }
+    public int TotalIncorrect { get; set; }
+    public int TotalUnanswered { get; set; }
+    public decimal RawScore { get; set; }
+    public bool IsDemo { get; set; }
+    public string DemoNotice { get; set; } =
+        "Điểm thô là số câu đúng; không quy đổi sang thang điểm TOEIC chính thức.";
+}
+
+public class AttemptHistoryDto
+{
+    public long AttemptId { get; set; }
+    public long SessionId { get; set; }
+    public string SessionName { get; set; }
+    public string ExamTitle { get; set; }
+    public string Status { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public int TotalQuestions { get; set; }
+    public int TotalCorrect { get; set; }
+    public int TotalAnswered { get; set; }
+    public decimal RawScore { get; set; }
+}
+
+public class SessionAttemptResultDto
+{
+    public long AttemptId { get; set; }
+    public string StudentName { get; set; }
+    public string StudentCode { get; set; }
+    public string Status { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public int TotalQuestions { get; set; }
+    public int TotalCorrect { get; set; }
+    public int TotalIncorrect { get; set; }
+    public int TotalUnanswered { get; set; }
+    public decimal RawScore { get; set; }
 }

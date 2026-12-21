@@ -19,14 +19,14 @@ namespace TOEIC.Toeic;
 ///   [2380601851|P7|G01|DOC1] nội dung tài liệu 1   (+ DOC1TITLE tiêu đề, DOC1TYPE loại)
 ///   [2380601851|P6|Q031|GROUP] G01              (câu thuộc nhóm nào, Part 6/7)
 ///   [2380601851|EXAM|TITLE|CODE|DURATION|SHUFFLEQ|SHUFFLEA] giá trị
-/// Cấu trúc đề: Part 5 = câu 1-30, Part 6 = 31-46, Part 7 = 47-100.
+/// Cấu trúc đề: Part 5 = câu 101-130, Part 6 = 131-146, Part 7 = 147-200 (đúng số câu trong đề).
 /// Quy cách tag do người dùng cung cấp trong tài liệu riêng chưa có trong source: đổi tại file này nếu khác.
 /// </summary>
 public static class ToeicDocxParser
 {
     public const string ParserVersion = "1.0";
     public const string TagSet = "2380601851";
-    public static readonly (int Part, int From, int To)[] Parts = { (5, 1, 30), (6, 31, 46), (7, 47, 100) };
+    public static readonly (int Part, int From, int To)[] Parts = { (5, 101, 130), (6, 131, 146), (7, 147, 200) };
 
     public class PQuestion
     {
@@ -76,15 +76,34 @@ public static class ToeicDocxParser
         try { paras = ReadParagraphs(data); }
         catch (Exception) { r.Errors.Add(new ImportErrorDto { Message = "Không đọc được tệp. Chỉ hỗ trợ định dạng .docx." }); return r; }
 
+        var hasText = paras.Any(p => !string.IsNullOrWhiteSpace(p));
+        if (!hasText)
+        {
+            r.Errors.Add(new ImportErrorDto
+            {
+                Message = "DOCX không chứa văn bản trích xuất được; file có thể là bản scan/ảnh. Hãy cung cấp DOCX có text, đầy đủ Tag 2380601851 và lựa chọn A/B/C/D."
+            });
+            return r;
+        }
+
         int line = 0;
+        var foundTag = false;
         foreach (var raw in paras)
         {
             line++;
+            // Dòng xuống hàng (Shift+Enter) trong cùng đoạn không phải tag thì nối vào giá trị của tag trước nó.
+            var chunks = new List<(Match m, string val)>();
             foreach (var one in raw.Split('\n'))
             {
-                var m = TagRx.Match(one);
-                if (!m.Success) continue; // đoạn văn không phải tag: bỏ qua
-                var val = m.Groups["val"].Value.Trim();
+                var tm = TagRx.Match(one);
+                if (tm.Success) chunks.Add((tm, tm.Groups["val"].Value));
+                else if (chunks.Count > 0 && !string.IsNullOrWhiteSpace(one))
+                    chunks[^1] = (chunks[^1].m, chunks[^1].val + "\n" + one.Trim());
+            }
+            foreach (var (m, rawVal) in chunks)
+            {
+                foundTag = true;
+                var val = rawVal.Trim();
                 if (m.Groups["set"].Value.Trim() != TagSet)
                 { r.Errors.Add(new ImportErrorDto { Message = $"Dòng {line}: sai mã bộ Tags (cần {TagSet})." }); continue; }
                 var a = m.Groups["a"].Value.Trim().ToUpperInvariant();
@@ -93,6 +112,14 @@ public static class ToeicDocxParser
                 try { Apply(r, a, b, c, val, line); }
                 catch (Exception) { r.Errors.Add(new ImportErrorDto { Message = $"Dòng {line}: tag không hợp lệ." }); }
             }
+        }
+        if (!foundTag)
+        {
+            r.Errors.Add(new ImportErrorDto
+            {
+                Message = "Không tìm thấy Tag 2380601851 trong DOCX. Tệp không đúng quy cách Tag đã xác nhận; không thể trích xuất câu hỏi và lựa chọn."
+            });
+            return r;
         }
         Validate(r);
         return r;
@@ -186,7 +213,9 @@ public static class ToeicDocxParser
             }
             if (q.Part != 6 && !string.IsNullOrWhiteSpace(q.Text))
             {
-                var k = q.Part + "|" + Regex.Replace(q.Text.Trim().ToLowerInvariant(), @"\s+", " ");
+                // Trùng = cùng nội dung VÀ cùng 4 lựa chọn (đề thật hay lặp câu chuẩn như "What is the purpose of...?").
+                var k = q.Part + "|" + Regex.Replace(q.Text.Trim().ToLowerInvariant(), @"\s+", " ") + "|" +
+                        string.Join("|", "ABCD".Select(c => q.Options.TryGetValue(c.ToString(), out var ov) ? Regex.Replace(ov.Trim().ToLowerInvariant(), @"\s+", " ") : ""));
                 if (seen.TryGetValue(k, out var prev)) Err(q, $"Nội dung trùng với câu {prev}.");
                 else seen[k] = q.Number;
             }
