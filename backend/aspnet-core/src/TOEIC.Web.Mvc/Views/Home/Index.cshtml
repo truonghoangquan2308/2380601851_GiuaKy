@@ -1,0 +1,89 @@
+@using TOEIC.Web.Startup
+@using System.Globalization
+@model TOEIC.Toeic.DashboardDto
+@inject TOEIC.Sessions.ISessionAppService SessionSvc
+@{
+    Layout = "~/Views/Shared/Layout/_LecturerLayout.cshtml";
+    ViewBag.Title = "Tổng quan";
+    ViewBag.CurrentPageName = PageNames.Home;
+    var vi = new CultureInfo("vi-VN");
+    var now = DateTime.Now;
+    var dow = vi.DateTimeFormat.GetDayName(now.DayOfWeek).ToUpper(vi);
+    var kpis = new[] {
+        (Label: "Tổng số đề thi", Value: Model.TotalExams.ToString("N0", vi), Unit: "đề", Bg: "#eaf0ff", Icon: "kpi-1"),
+        (Label: "Đề đang xuất bản", Value: Model.PublishedExams.ToString("N0", vi), Unit: "đề", Bg: "#e5f7ef", Icon: "kpi-2"),
+        (Label: "Tổng lượt thi", Value: Model.TotalAttempts.ToString("N0", vi), Unit: "lượt", Bg: "#f1ebfe", Icon: "kpi-3"),
+        (Label: "Điểm trung bình", Value: Model.AverageScore.ToString("N0", vi), Unit: "/ 495", Bg: "#fff2db", Icon: "kpi-4"),
+    };
+    var me = (await SessionSvc.GetCurrentLoginInformations()).User;
+    var firstDay = Model.Daily.FirstOrDefault()?.Label; var lastDay = Model.Daily.LastOrDefault()?.Label;
+}
+<div class="t-title">
+    <div>
+        <h1>Tổng quan</h1>
+        <p>Theo dõi hoạt động thi TOEIC Reading và kết quả làm bài.</p>
+    </div>
+    <a asp-controller="Exams" asp-action="Import" class="t-btn">Import đề thi mới</a>
+</div>
+
+<div class="t-stack">
+    <section class="t-hero">
+        <div class="t-hero__art" aria-hidden="true">
+            <img src="~/img/figma/hero-art-1.svg" alt="" style="left:39.34%;top:-31.39%;width:66.4%;height:277%">
+            <img src="~/img/figma/hero-art-2.svg" alt="" style="left:57.05%;top:28.47%;width:21.64%;height:54.74%">
+        </div>
+        <div style="position:relative">
+            <small>@($"{dow}  /  {now.Day} THÁNG {now.Month}, {now.Year}")</small>
+            <h2>Chào @(me?.Name ?? "bạn")!</h2>
+            <p>Có @Model.ActiveSessions ca thi đang hoạt động và @Model.DraftExams đề thi bản nháp cần xem lại.</p>
+        </div>
+    </section>
+
+    <section class="t-row t-row--kpi">
+        @foreach (var k in kpis)
+        {
+            <div class="t-card t-kpi">
+                <div class="t-kpi__label"><span class="t-kpi__icon" style="background:@k.Bg"><img src="~/img/figma/@(k.Icon).svg" alt=""></span>@k.Label</div>
+                <div class="t-kpi__value"><b>@k.Value</b><span>@k.Unit</span></div>
+            </div>
+        }
+    </section>
+
+    <section class="t-row t-row--charts">
+        <div class="t-card t-chart">
+            <h3>Lượt thi theo thời gian</h3>
+            <p>7 ngày gần nhất · @firstDay – @lastDay/@now.Year</p>
+            <div class="t-chart__plot" id="ChartTrend"></div>
+        </div>
+        <div class="t-card t-chart">
+            <h3>Phân bố điểm</h3>
+            <p>Số bài theo dải điểm Reading</p>
+            <div class="t-chart__plot" id="ChartBars"></div>
+        </div>
+    </section>
+
+    <section class="t-row t-row--lists">
+        <div class="t-card t-list">
+            <div class="t-list__head"><h3>Đề mới import</h3><a asp-controller="Exams" asp-action="Index">Xem tất cả đề →</a></div>
+            @foreach (var e in Model.RecentExams)
+            {
+                <a class="t-item" asp-controller="Exams" asp-action="Detail" asp-route-id="@e.Id"><div><b>@e.Title</b><span>@e.Meta</span></div><span class="t-pill t-pill--@e.StatusKind">@e.StatusText</span></a>
+            }
+            @if (!Model.RecentExams.Any()) { <p class="t-mock">Chưa có đề thi. Hãy import đề từ tệp Word.</p> }
+        </div>
+        <div class="t-card t-list">
+            <div class="t-list__head"><h3>Ca thi đang hoạt động</h3><a asp-controller="ExamSessions" asp-action="Index">Xem tất cả ca →</a></div>
+            @foreach (var s in Model.ActiveSessionItems)
+            {
+                <a class="t-item" asp-controller="ExamSessions" asp-action="Index" asp-route-id="@s.Id"><div><b>@s.Title</b><span>@s.Meta</span></div><span class="t-pill t-pill--@s.StatusKind">@s.StatusText</span></a>
+            }
+            @if (!Model.ActiveSessionItems.Any()) { <p class="t-mock">Chưa có ca thi nào đang hoạt động.</p> }
+        </div>
+    </section>
+</div>
+@section scripts {
+    <script>
+        T.line("#ChartTrend", @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.Label))), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.Count))));
+        T.bars("#ChartBars", @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Buckets.Select(d => d.Label))), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Buckets.Select(d => d.Count))));
+    </script>
+}

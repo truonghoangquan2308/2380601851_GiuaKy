@@ -1,0 +1,97 @@
+@using TOEIC.Web.Models.Ui
+@using TOEIC.Toeic
+@{
+    Layout = "~/Views/Shared/Layout/_LecturerLayout.cshtml";
+    ViewBag.Title = "Quản lý ca thi";
+    ViewBag.CurrentPageName = "Sessions";
+    var sessions = (List<SessionDto>)ViewBag.Sessions; var exams = (List<ExamOptionDto>)ViewBag.Exams;
+    var sel = (SessionDto)ViewBag.Selected; string status = ViewBag.Status; long? preExam = ViewBag.ExamId;
+    string StText(string s) => s switch { "Draft" => "Bản nháp", "Scheduled" => "Đã lên lịch", "Active" => "Đang hoạt động", "Stopped" => "Đã ngừng", "Closed" => "Đã kết thúc", _ => "Tất cả trạng thái" };
+    string StKind(string s) => s switch { "Draft" => "neutral", "Scheduled" => "info", "Active" => "success", _ => "neutral" };
+    bool filtered = !string.IsNullOrEmpty(status);
+    bool showForm = !(filtered && sel == null);
+    string Lnk(string st) => Url.Action("Index", new { status = st });
+    var examOptions = exams.ToList();
+    if (sel != null && !examOptions.Any(e => e.Id == sel.ExamId)) examOptions.Insert(0, new ExamOptionDto { Id = sel.ExamId, Code = sel.ExamCode, Title = sel.ExamTitle, TotalQuestions = sel.TotalQuestions, DurationMinutes = sel.DurationMinutes });
+    var startDefault = DateTime.Now.Date.AddDays(1).AddHours(8); 
+    var cur = sel ?? new SessionDto { StartAt = startDefault, EndAt = startDefault.AddHours(2), DurationMinutes = 75, Status = "Draft", ExamId = preExam ?? examOptions.FirstOrDefault()?.Id ?? 0 };
+    var curExam = examOptions.FirstOrDefault(e => e.Id == cur.ExamId);
+    if (sel == null && curExam != null) { cur.DurationMinutes = curExam.DurationMinutes; cur.Name = "Ca thi · " + curExam.Title.Replace("TOEIC Reading · ", ""); }
+}
+<div class="t-title"><div><h1>Quản lý ca thi</h1><p>Thiết lập thời gian, kích hoạt và theo dõi trạng thái ca thi.</p></div></div>
+
+<div class="t-sess @(showForm ? "" : "t-sess--solo")">
+    <section class="t-panel">
+        <div class="t-panel__head">
+            <h2>Danh sách ca thi</h2>
+            <a class="t-link" asp-action="Index" asp-route-status="@status" asp-route-examId="@(examOptions.FirstOrDefault()?.Id)">+ Ca thi mới</a>
+            <button type="button" class="t-select" style="min-width:162px" onclick="T.open('#TSessFilter')" aria-haspopup="dialog">@StText(status)@TIcons.Svg("chev")</button>
+        </div>
+        <table class="t-table t-table--sess">
+            <thead><tr><th>Ca thi / Đề thi</th><th>Khung giờ</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in sessions)
+            {
+                <tr class="@(sel?.Id == s.Id ? "is-selected" : "")">
+                    <td class="t-name" style="color:var(--t-ink)"><b>@s.Name</b><small>@s.ExamCode · @s.TotalQuestions câu · @s.DurationMinutes phút</small></td>
+                    <td>@s.StartAt.ToString("dd/MM") · @s.StartAt.ToString("HH:mm")–@s.EndAt.ToString("HH:mm")</td>
+                    <td><span class="t-pill t-pill--lg t-pill--@StKind(s.Status)">@StText(s.Status)</span></td>
+                    <td>@if (sel?.Id == s.Id) { <span class="t-link">Đang chọn</span> } else { <a class="t-link" asp-action="Index" asp-route-id="@s.Id" asp-route-status="@status">Xem</a> }</td>
+                </tr>
+            }
+            @if (!sessions.Any()) { <tr><td colspan="4" class="t-empty">@(filtered ? "Không có ca thi nào ở trạng thái này." : "Chưa có ca thi nào. Hãy thiết lập ca thi mới ở bên phải.")</td></tr> }
+            </tbody>
+        </table>
+        <div class="t-panel__foot"><span>@(filtered ? $"{sessions.Count} ca thi {StText(status).ToLower()}" : $"{sessions.Count} ca thi · Sắp xếp theo ngày bắt đầu")</span></div>
+    </section>
+
+    @if (showForm)
+    {
+        <section class="t-panel t-form" id="SessForm" data-id="@(sel?.Id ?? 0)" data-status="@cur.Status">
+            <div class="t-form__head"><h2>Thiết lập ca thi</h2><span class="t-pill t-pill--lg t-pill--@StKind(cur.Status)" id="SessPill">@StText(cur.Status)</span></div>
+            <div class="t-field"><label for="SName">Tên ca thi</label><div class="t-input"><input id="SName" maxlength="200" value="@cur.Name" placeholder="Ví dụ: Ca tối · Đề luyện tập 07"></div></div>
+            <div class="t-field"><label for="SExam">Đề thi</label>
+                <select id="SExam" class="t-select t-select--field">
+                    @if (!examOptions.Any()) { <option value="">Chưa có đề đã xuất bản</option> }
+                    @foreach (var e in examOptions) { <option value="@e.Id" data-q="@e.TotalQuestions" data-d="@e.DurationMinutes" data-title="@e.Title" selected="@(e.Id == cur.ExamId)">@e.Title</option> }
+                </select></div>
+            <div class="t-two">
+                <div class="t-field"><label>Số lượng câu</label><div class="t-input is-readonly"><input id="SQ" readonly value="@(curExam?.TotalQuestions ?? cur.TotalQuestions) câu"></div></div>
+                <div class="t-field"><label for="SDur">Thời gian làm bài</label><div class="t-input">@TIcons.Svg("clock")<input id="SDur" type="number" min="1" max="600" value="@cur.DurationMinutes"><span style="font-size:13px;color:var(--t-muted)">phút</span></div></div>
+            </div>
+            <div class="t-field"><label for="SStart">Thời gian bắt đầu</label><div class="t-input">@TIcons.Svg("calendar")<input id="SStart" type="datetime-local" value="@cur.StartAt.ToString("yyyy-MM-ddTHH:mm")"></div></div>
+            <div class="t-field"><label for="SEnd">Thời gian kết thúc</label><div class="t-input">@TIcons.Svg("calendar")<input id="SEnd" type="datetime-local" value="@cur.EndAt.ToString("yyyy-MM-ddTHH:mm")"></div></div>
+            <div class="t-info">@TIcons.Svg("info")<span>Khung giờ mở ca độc lập với thời lượng làm bài mặc định <span id="SDurText">@cur.DurationMinutes</span> phút.</span></div>
+            <div class="t-qfoot" id="SessActions">
+                <button type="button" class="t-btn t-btn--ghost" id="BtnSave">Lưu nháp</button>
+                <button type="button" class="t-btn" id="BtnActivate">Kích hoạt ca thi</button>
+                <button type="button" class="t-btn t-btn--danger" id="BtnStop">Ngừng ca thi</button>
+                <a class="t-btn" id="BtnStats" asp-controller="Results" asp-action="Index" asp-route-sessionId="@(sel?.Id)">Xem thống kê</a>
+            </div>
+        </section>
+    }
+</div>
+
+@if (filtered)
+{
+    <div class="t-filterbar is-visible" style="margin-top:16px"><span>Đang lọc danh sách ca thi theo trạng thái @StText(status).ToLower().</span><a class="t-btn t-btn--ghost" href="@Lnk(null)">Xóa lọc ca thi</a></div>
+}
+
+<div class="t-modal" id="TSessFilter">
+    <div class="t-modal__box">
+        <div class="t-modal__eyebrow">BỘ LỌC  /  CA THI</div>
+        <h3>Lọc trạng thái ca thi</h3>
+        <p>Chọn một trạng thái để cập nhật danh sách ca thi.</p>
+        <a class="t-modal__item" style="text-decoration:none" href="@Lnk(null)"><span><b>Tất cả trạng thái</b><small>Xem toàn bộ danh sách</small></span><em>Chọn →</em></a>
+        <a class="t-modal__item" style="text-decoration:none" href="@Lnk("Draft")"><span><b>Bản nháp</b><small>Ca thi chưa kích hoạt</small></span><em>Chọn →</em></a>
+        <a class="t-modal__item" style="text-decoration:none" href="@Lnk("Active")"><span><b>Đang hoạt động</b><small>Ca thi đã kích hoạt</small></span><em>Chọn →</em></a>
+        <a class="t-modal__item" style="text-decoration:none" href="@Lnk("Closed")"><span><b>Đã kết thúc</b><small>Ca thi đã ngừng hoặc hết giờ</small></span><em>Chọn →</em></a>
+        <div class="t-modal__foot"><button type="button" class="t-btn t-btn--ghost" data-close>Hủy</button></div>
+    </div>
+</div>
+@section scripts {
+    <script>
+        window.SESS_URL = { save: "@Url.Action("Save")", activate: "@Url.Action("Activate")", stop: "@Url.Action("Stop")", index: "@Url.Action("Index")" };
+    </script>
+    <script src="~/view-resources/Views/ExamSessions/Index.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,79 @@
+@using TOEIC.Web.Models.Ui
+@using TOEIC.Toeic
+@using System.Globalization
+@model StatsDto
+@{
+    Layout = "~/Views/Shared/Layout/_LecturerLayout.cshtml";
+    ViewBag.Title = "Thống kê kết quả";
+    ViewBag.CurrentPageName = "Results";
+    var vi = new CultureInfo("vi-VN");
+    var exams = (List<ExamListItemDto>)ViewBag.Exams; var sessions = (List<SessionDto>)ViewBag.Sessions;
+    long? examId = ViewBag.ExamId, sessionId = ViewBag.SessionId; DateTime from = ViewBag.From, to = ViewBag.To;
+    var days = (to.Date - from.Date).Days + 1;
+    string N(int? v) => v?.ToString("N0", vi) ?? "—";
+    var empty = Model.TotalAttempts == 0;
+    var opts = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+    var selSession = sessions.FirstOrDefault(s => s.Id == sessionId); var selExam = exams.FirstOrDefault(e => e.Id == examId);
+}
+<div class="t-title"><div><h1>Thống kê kết quả</h1><p>Phân tích điểm số, mức độ hoàn thành và các câu hỏi thường sai.</p></div></div>
+
+<form method="get" asp-action="Index" class="t-card t-fbar" id="FilterForm">
+    <select name="examId" class="t-select" aria-label="Đề thi" style="min-width:215px">
+        <option value="">Tất cả đề thi</option>
+        @foreach (var e in exams) { <option value="@e.Id" selected="@(e.Id == examId)">@e.Title</option> }
+    </select>
+    <select name="sessionId" class="t-select" aria-label="Ca thi" style="min-width:205px">
+        <option value="">Tất cả ca thi</option>
+        @foreach (var s in sessions) { <option value="@s.Id" selected="@(s.Id == sessionId)">@s.Name · @s.StartAt.ToString("dd/MM")</option> }
+    </select>
+    <span class="t-select" style="min-width:0;cursor:default;gap:8px">@TIcons.Svg("calendar")
+        <input type="date" name="from" value="@from.ToString("yyyy-MM-dd")" aria-label="Từ ngày" style="border:0;background:transparent;font:inherit;color:inherit;outline:0">–
+        <input type="date" name="to" value="@to.ToString("yyyy-MM-dd")" aria-label="Đến ngày" style="border:0;background:transparent;font:inherit;color:inherit;outline:0"></span>
+    <button type="submit" class="t-btn t-btn--lg">Áp dụng bộ lọc</button>
+    <span class="t-fbar__note">Phạm vi dữ liệu: @days ngày</span>
+</form>
+
+<section class="t-stat4">
+    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#eaf0ff;color:#2456db">@TIcons.Svg("users")</span>Tổng lượt làm bài</div><div class="t-stat__value"><b>@Model.TotalAttempts.ToString("N0", vi)</b><span>lượt</span></div></div>
+    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#f1ebfe;color:#7c3aed">@TIcons.Svg("trend")</span>Điểm trung bình</div><div class="t-stat__value"><b>@N(Model.Average)</b><span>/ 495</span></div></div>
+    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#e5f7ef;color:#087552">@TIcons.Svg("up")</span>Điểm cao nhất</div><div class="t-stat__value"><b>@N(Model.Highest)</b><span>/ 495</span></div></div>
+    <div class="t-card t-stat"><div class="t-stat__label"><span class="t-stat__icon" style="background:#fff2db;color:#b45309">@TIcons.Svg("chev")</span>Điểm thấp nhất</div><div class="t-stat__value"><b>@N(Model.Lowest)</b><span>/ 495</span></div></div>
+</section>
+
+@if (empty)
+{
+    <section class="t-panel t-empty-card">
+        <small>THỐNG KÊ  /  @DateTime.Now.ToString("dd.MM.yyyy")</small>
+        <h2>Chưa có lượt làm bài cho bộ lọc này</h2>
+        <p>@(selSession != null ? selSession.Name : selExam != null ? selExam.Title : "Hệ thống") chưa ghi nhận bài thi trong khoảng ngày đã chọn.</p>
+        <a class="t-btn t-btn--ghost" asp-action="Index">Xóa bộ lọc</a>
+    </section>
+}
+else
+{
+    <section class="t-charts3">
+        <div class="t-card t-chart"><h3>Lượt thi theo thời gian</h3><p>Lượt làm bài theo ngày</p><div class="t-chart__plot" id="ChartTrend"></div></div>
+        <div class="t-card t-chart"><h3>Phân bố điểm</h3><p>Thang điểm Reading / 495</p><div class="t-chart__plot" id="ChartBars"></div></div>
+        <div class="t-card t-chart"><h3>Tỷ lệ hoàn thành bài thi</h3><p>@Model.Completed.ToString("N0", vi) / @Model.TotalAttempts.ToString("N0", vi) lượt</p><div class="t-donut" id="ChartDonut"></div></div>
+    </section>
+    <section class="t-panel">
+        <div class="t-panel__head"><h2>Top 10 câu hỏi sai nhiều nhất</h2></div>
+        <table class="t-table">
+            <thead><tr><th>Hạng</th><th>Mã câu hỏi</th><th>Part</th><th>Nội dung câu hỏi</th><th>Lượt trả lời</th><th>Lượt sai</th><th>Tỷ lệ sai</th></tr></thead>
+            <tbody>
+            @foreach (var w in Model.TopWrong)
+            {
+                <tr><td>@w.Rank</td><td>@w.Code</td><td>Part @w.Part</td><td style="color:var(--t-ink)">@w.Text</td><td>@w.Answered.ToString("N0", vi)</td><td>@w.Wrong.ToString("N0", vi)</td><td class="t-bad">@w.WrongRate.ToString("0.0", vi)%</td></tr>
+            }
+            @if (!Model.TopWrong.Any()) { <tr><td colspan="7" class="t-empty">Chưa có dữ liệu câu trả lời.</td></tr> }
+            </tbody>
+        </table>
+    </section>
+    @section scripts {
+        <script>
+            T.line("#ChartTrend", @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.Label), opts)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.Count), opts)));
+            T.bars("#ChartBars", @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Buckets.Select(d => d.Label), opts)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Buckets.Select(d => d.Count), opts)));
+            T.donut("#ChartDonut", @Model.CompletionRate.ToString(CultureInfo.InvariantCulture));
+        </script>
+    }
+}

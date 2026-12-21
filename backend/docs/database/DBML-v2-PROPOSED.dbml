@@ -1,0 +1,244 @@
+// *** ĐỀ XUẤT v2 - CHƯA ÁP DỤNG VÀO DATABASE *** Xem ARCHITECTURE-AND-ERD-V2.md. Chỗ đổi đánh dấu [v2].
+// DBML - TOEIC Reading (SQL Server). Mở tại https://dbdiagram.io (Import -> DBML).
+// Nguồn sự thật là migration EF Core "Added_Toeic_Reading_Database" (TOEICDbContext).
+// Các ràng buộc khóa kép được mô tả bằng Ref dạng (cột1, cột2) > (bảng.cột1, cột2).
+
+Project TOEIC_Reading {
+  database_type: 'SQLServer'
+  Note: 'Hệ thống thi TOEIC Reading - Website giảng viên và Mobile App sinh viên dùng chung DB.'
+}
+
+// ---------- Tham chiếu từ ABP (không sửa) ----------
+Table AbpUsers [note: 'Bảng ABP có sẵn (tài khoản giảng viên và sinh viên).'] {
+  Id bigint [pk]
+}
+
+// ---------- Nhóm A: Người dùng ----------
+Table StudentProfiles {
+  Id bigint [pk, increment]
+  UserId bigint [not null, unique, note: 'FK -> AbpUsers.Id']
+  StudentCode nvarchar(20) [not null, unique, note: 'Ví dụ 2380601851']
+  ClassName nvarchar(50)
+  CreationTime datetime2 [not null]
+  CreatorUserId bigint
+}
+
+// ---------- Nhóm B: Đề thi ----------
+Table ToeicExams {
+  Id bigint [pk, increment]
+  ExamCode nvarchar(50) [not null, note: 'Duy nhất khi IsDeleted = 0 (filtered unique index)']
+  Title nvarchar(500) [not null]
+  Description nvarchar(2000)
+  CreationTime datetime2 [not null]
+  CreatorUserId bigint
+  LastModificationTime datetime2
+  LastModifierUserId bigint
+  IsDeleted bit [not null, default: 0]
+  DeletionTime datetime2
+  DeleterUserId bigint
+}
+
+Table ToeicExamVersions {
+  Id bigint [pk, increment]
+  ExamId bigint [not null]
+  VersionNumber int [not null, note: 'CHECK > 0; UNIQUE (ExamId, VersionNumber)']
+  Status nvarchar(20) [not null, default: 'Draft', note: 'Draft | Published | Archived']
+  DurationMinutes int [not null, default: 75, note: 'CHECK > 0']
+  TotalQuestions int [not null, default: 100, note: 'CHECK > 0']
+  ShuffleQuestions bit [not null, default: 0]
+  ShuffleAnswers bit [not null, default: 0]
+  PublishedAt datetime2 [note: 'Bắt buộc khi Status = Published/Archived']
+  CreationTime datetime2 [not null]
+  CreatorUserId bigint
+}
+
+// ---------- Nhóm C: Bài đọc và câu hỏi ----------
+Table ToeicPassageGroups {
+  Id bigint [pk, increment]
+  ExamVersionId bigint [not null]
+  PartNumber int [not null, note: 'CHECK IN (5,6,7)']
+  GroupNumber int [not null, note: 'UNIQUE (ExamVersionId, PartNumber, GroupNumber)']
+  Title nvarchar(500)
+  Instructions nvarchar(2000)
+  DisplayOrder int [not null]
+}
+
+Table ToeicPassageDocuments {
+  Id bigint [pk, increment]
+  PassageGroupId bigint [not null]
+  DocumentType nvarchar(50) [note: 'Email, Notice, Article, Advertisement, Form, Web page...']
+  Title nvarchar(500)
+  Content nvarchar(max) [note: 'NULL nếu tài liệu chỉ là ảnh']
+  ImagePath nvarchar(500) [note: 'Đường dẫn tài nguyên ảnh, không lưu binary']
+  DisplayOrder int [not null, note: 'UNIQUE (PassageGroupId, DisplayOrder)']
+}
+
+Table ToeicQuestions {
+  Id bigint [pk, increment]
+  ExamVersionId bigint [not null]
+  PassageGroupId bigint [note: 'Bắt buộc với Part 6/7; NULL với Part 5']
+  PartNumber int [not null, note: 'CHECK IN (5,6,7)']
+  QuestionNumber int [not null, note: 'UNIQUE (ExamVersionId, QuestionNumber)']
+  QuestionText nvarchar(2000) [note: 'NULL với Part 6 (chỉ có chỗ trống)']
+  HintText nvarchar(2000) [note: 'Gợi ý trả lời, tách khỏi nội dung lựa chọn']
+  PlaceholderKey nvarchar(20) [note: 'Part 6 bắt buộc, ví dụ 131']
+  DisplayOrder int [not null]
+}
+
+// ---------- Nhóm D: Đáp án ----------
+Table ToeicQuestionOptions {
+  Id bigint [pk, increment]
+  QuestionId bigint [not null]
+  OptionCode nchar(1) [not null, note: 'CHECK IN (A,B,C,D); UNIQUE (QuestionId, OptionCode)']
+  Content nvarchar(1000)
+  ImagePath nvarchar(500)
+  DisplayOrder int [not null, note: 'CHECK 1..4; UNIQUE (QuestionId, DisplayOrder)']
+}
+
+Table ToeicQuestionAnswerKeys {
+  Id bigint [pk, increment]
+  QuestionId bigint [not null, unique, note: '1-1 với câu hỏi']
+  CorrectOptionId bigint [not null]
+  note: 'KHÔNG trả về cho API sinh viên khi đang thi.'
+}
+
+// ---------- Nhóm E: Import Word ----------
+Table ToeicExamImports {
+  Id bigint [pk, increment]
+  ExamVersionId bigint [note: '[v2] NULL; chỉ có giá trị khi Status = Imported. CHECK (Status = Imported) <=> (ExamVersionId IS NOT NULL)']
+  OriginalFileName nvarchar(260) [not null]
+  FileHash nchar(64) [not null, note: 'SHA-256 hex; [v2] unique lọc WHERE Status = Imported (thay UNIQUE (ExamVersionId, FileHash))']
+  ImportedByUserId bigint [not null, note: 'FK -> AbpUsers.Id; người tải lên']
+  ImportedAt datetime2 [not null, note: 'Thời điểm tải lên']
+  ParserVersion nvarchar(20) [not null]
+  Status nvarchar(20) [not null, default: 'Uploaded', note: '[v2] Uploaded | Validating | Failed | ReadyForReview | Imported | Cancelled']
+  StoragePath nvarchar(500) [not null, note: '[v2] đường dẫn tương đối file gốc (App_Data/imports/...)']
+  FileSizeBytes bigint [not null, note: '[v2]']
+  ValidatedAt datetime2 [note: '[v2]']
+  ConfirmedAt datetime2 [note: '[v2] lúc commit thành công']
+  ConfirmedByUserId bigint [note: '[v2] FK -> AbpUsers.Id']
+  TotalQuestions int [note: '[v2]']
+  Part5Count int [note: '[v2]']
+  Part6Count int [note: '[v2]']
+  Part7Count int [note: '[v2]']
+  ErrorCount int [not null, default: 0, note: '[v2]']
+}
+
+Table ToeicImportErrors [note: '[v2] Lịch sử lỗi từng lần import (giữ cả lần thất bại)'] {
+  Id bigint [pk, increment]
+  ImportId bigint [not null]
+  ErrorCode nvarchar(50) [not null]
+  Severity nvarchar(10) [not null, note: 'Error | Warning']
+  QuestionNumber int
+  PartNumber int [note: 'CHECK IN (5,6,7) hoặc NULL']
+  TagName nvarchar(100)
+  SourceLocation nvarchar(200)
+  ErrorMessage nvarchar(1000) [not null]
+  CreationTime datetime2 [not null]
+  indexes { ImportId; (ImportId, QuestionNumber) }
+}
+
+Table ToeicSessionParticipants [note: '[v2] Chỉ dùng khi ToeicExamSessions.AccessMode = Restricted'] {
+  Id bigint [pk, increment]
+  SessionId bigint [not null]
+  StudentUserId bigint [not null]
+  CreationTime datetime2 [not null]
+  indexes { (SessionId, StudentUserId) [unique] }
+}
+
+// ---------- Nhóm F: Ca thi ----------
+Table ToeicExamSessions {
+  Id bigint [pk, increment]
+  ExamVersionId bigint [not null]
+  SessionName nvarchar(200) [not null]
+  StartAt datetime2 [not null]
+  EndAt datetime2 [not null, note: 'CHECK EndAt > StartAt']
+  DurationMinutes int [not null, note: 'CHECK > 0']
+  Status nvarchar(20) [not null, default: 'Draft', note: '[v2] Draft | Scheduled | Active | Stopped | Closed (Stopped = giảng viên ngừng; Closed = hết giờ)']
+  StoppedAt datetime2 [note: '[v2]']
+  StoppedByUserId bigint [note: '[v2] FK -> AbpUsers.Id']
+  AccessMode nvarchar(20) [not null, default: 'AllStudents', note: '[v2] AllStudents | Restricted']
+  ShowAnswersAfterSubmit bit [not null, default: 0, note: '[v2]']
+  CreationTime datetime2 [not null]
+  CreatorUserId bigint
+}
+
+// ---------- Nhóm G: Bài làm ----------
+Table ToeicExamAttempts {
+  Id bigint [pk, increment]
+  SessionId bigint [not null]
+  ExamVersionId bigint [not null, note: 'Sao chép từ ca thi; FK kép (SessionId, ExamVersionId)']
+  StudentUserId bigint [not null, note: 'FK -> AbpUsers.Id']
+  AttemptNumber int [not null, note: 'UNIQUE (SessionId, StudentUserId, AttemptNumber)']
+  StartedAt datetime2 [not null]
+  DeadlineAt datetime2 [not null, note: 'CHECK DeadlineAt > StartedAt']
+  SubmittedAt datetime2 [note: 'NULL khi InProgress; bắt buộc khi đã nộp']
+  Status nvarchar(20) [not null, default: 'InProgress', note: 'InProgress | Submitted | AutoSubmitted']
+  TotalCorrect int [not null, default: 0]
+  TotalIncorrect int [not null, default: 0]
+  TotalUnanswered int [not null, default: 0]
+  RawScore decimal(6,2) [not null, default: 0, note: 'Điểm thô = số câu đúng; không quy đổi TOEIC']
+  ScaledScore int [note: '[v2] thang 5-495, NULL trước khi chấm; CHECK BETWEEN 5 AND 495']
+  ScoreTableVersion nvarchar(20) [note: '[v2] phiên bản bảng quy đổi điểm']
+  GradedAt datetime2 [note: '[v2]']
+}
+
+Table ToeicAttemptQuestions {
+  Id bigint [pk, increment]
+  AttemptId bigint [not null]
+  ExamVersionId bigint [not null]
+  QuestionId bigint [not null]
+  DisplayOrder int [not null, note: 'UNIQUE (AttemptId, DisplayOrder); UNIQUE (AttemptId, QuestionId)']
+}
+
+Table ToeicAttemptOptions {
+  Id bigint [pk, increment]
+  AttemptId bigint [not null]
+  QuestionId bigint [not null]
+  OptionId bigint [not null, note: 'ID gốc ổn định của lựa chọn']
+  DisplayOrder int [not null, note: 'CHECK 1..4']
+  DisplayLabel nchar(1) [not null, note: 'Nhãn A-D sau hoán vị; CHECK IN (A,B,C,D)']
+}
+
+Table ToeicAttemptAnswers {
+  Id bigint [pk, increment]
+  AttemptId bigint [not null]
+  QuestionId bigint [not null, note: 'UNIQUE (AttemptId, QuestionId)']
+  SelectedOptionId bigint [note: 'NULL = chưa trả lời']
+  AnsweredAt datetime2
+  IsCorrect bit [note: 'NULL trước khi chấm điểm']
+  note: 'Trigger TR_ToeicAttemptAnswers_LockSubmitted chặn INSERT/UPDATE/DELETE khi bài làm đã nộp.'
+}
+
+// ---------- Quan hệ 1-N đơn cột ----------
+Ref: StudentProfiles.UserId - AbpUsers.Id
+Ref: ToeicExamVersions.ExamId > ToeicExams.Id
+Ref: ToeicPassageGroups.ExamVersionId > ToeicExamVersions.Id
+Ref: ToeicPassageDocuments.PassageGroupId > ToeicPassageGroups.Id
+Ref: ToeicQuestions.ExamVersionId > ToeicExamVersions.Id
+Ref: ToeicQuestionOptions.QuestionId > ToeicQuestions.Id
+Ref: ToeicExamImports.ExamVersionId > ToeicExamVersions.Id
+Ref: ToeicExamImports.ImportedByUserId > AbpUsers.Id
+Ref: ToeicExamImports.ConfirmedByUserId > AbpUsers.Id // [v2]
+Ref: ToeicImportErrors.ImportId > ToeicExamImports.Id // [v2]
+Ref: ToeicSessionParticipants.SessionId > ToeicExamSessions.Id // [v2]
+Ref: ToeicSessionParticipants.StudentUserId > AbpUsers.Id // [v2]
+Ref: ToeicExamSessions.StoppedByUserId > AbpUsers.Id // [v2]
+Ref: ToeicExamSessions.ExamVersionId > ToeicExamVersions.Id
+Ref: ToeicExamAttempts.StudentUserId > AbpUsers.Id
+Ref: ToeicAttemptOptions.AttemptId > ToeicExamAttempts.Id
+
+// ---------- Quan hệ khóa kép (đảm bảo toàn vẹn chéo bảng) ----------
+Ref: ToeicQuestions.(PassageGroupId, ExamVersionId) > ToeicPassageGroups.(Id, ExamVersionId)
+Ref: ToeicQuestionAnswerKeys.QuestionId - ToeicQuestions.Id
+Ref: ToeicQuestionAnswerKeys.(CorrectOptionId, QuestionId) > ToeicQuestionOptions.(Id, QuestionId)
+Ref: ToeicExamAttempts.(SessionId, ExamVersionId) > ToeicExamSessions.(Id, ExamVersionId)
+Ref: ToeicExamAttempts.ExamVersionId > ToeicExamVersions.Id
+Ref: ToeicAttemptQuestions.(AttemptId, ExamVersionId) > ToeicExamAttempts.(Id, ExamVersionId)
+Ref: ToeicAttemptQuestions.(QuestionId, ExamVersionId) > ToeicQuestions.(Id, ExamVersionId)
+Ref: ToeicAttemptOptions.(AttemptId, QuestionId) > ToeicAttemptQuestions.(AttemptId, QuestionId)
+Ref: ToeicAttemptOptions.(OptionId, QuestionId) > ToeicQuestionOptions.(Id, QuestionId)
+Ref: ToeicAttemptAnswers.AttemptId > ToeicExamAttempts.Id
+Ref: ToeicAttemptAnswers.(AttemptId, QuestionId) > ToeicAttemptQuestions.(AttemptId, QuestionId)
+Ref: ToeicAttemptAnswers.(AttemptId, QuestionId, SelectedOptionId) > ToeicAttemptOptions.(AttemptId, QuestionId, OptionId)
+Ref: ToeicAttemptAnswers.QuestionId > ToeicQuestions.Id

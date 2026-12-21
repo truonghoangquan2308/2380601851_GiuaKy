@@ -1,0 +1,113 @@
+@using TOEIC.Web.Models.Ui
+@using TOEIC.Web.Startup
+@model TOEIC.Toeic.ExamListOutput
+@{
+    Layout = "~/Views/Shared/Layout/_LecturerLayout.cshtml";
+    ViewBag.Title = "Quản lý đề thi";
+    ViewBag.CurrentPageName = "Exams";
+    string keyword = ViewBag.Keyword, status = ViewBag.Status; int page = ViewBag.Page;
+    int pageSize = 8, pages = Math.Max(1, (int)Math.Ceiling(Model.TotalCount / (double)pageSize));
+    string StatusText(string s) => s switch { "Draft" => "Bản nháp", "Published" => "Đã xuất bản", "Archived" => "Ngừng hoạt động", _ => "Tất cả trạng thái" };
+    string StatusKind(string s) => s switch { "Draft" => "neutral", "Published" => "info", _ => "warning" };
+    string Url2(int p, string st = null, bool useStatus = false) => Url.Action("Index", new { keyword, status = useStatus ? st : status, page = p });
+    var from = Model.TotalCount == 0 ? 0 : (page - 1) * pageSize + 1; var to = Math.Min(Model.TotalCount, page * pageSize);
+}
+<div class="t-title">
+    <div><h1>Quản lý đề thi</h1><p>Tìm kiếm, chỉnh sửa và quản lý trạng thái xuất bản của đề thi.</p></div>
+    <a asp-action="Import" class="t-btn">Import đề thi mới</a>
+</div>
+
+<section class="t-row t-row--kpi">
+    <div class="t-card t-count"><span>Tất cả đề thi</span><b>@Model.Counts.All</b></div>
+    <div class="t-card t-count t-count--ok"><span>Đã xuất bản</span><b>@Model.Counts.Published</b></div>
+    <div class="t-card t-count t-count--draft"><span>Bản nháp</span><b>@Model.Counts.Draft</b></div>
+    <div class="t-card t-count t-count--warn"><span>Ngừng hoạt động</span><b>@Model.Counts.Archived</b></div>
+</section>
+
+<section class="t-panel">
+    <div class="t-panel__head">
+        <h2>Danh sách đề thi</h2>
+        <form method="get" asp-action="Index" class="t-search" role="search">
+            @TIcons.Svg("search")
+            <input type="search" name="keyword" value="@keyword" placeholder="Tìm theo tên hoặc mã đề..." maxlength="100" aria-label="Tìm theo tên hoặc mã đề">
+            <input type="hidden" name="status" value="@status">
+        </form>
+        <button type="button" class="t-select" onclick="T.open('#TStatusFilter')" aria-haspopup="dialog">@StatusText(status)@TIcons.Svg("chev")</button>
+    </div>
+    <table class="t-table">
+        <thead><tr><th style="width:56px">STT</th><th>Tên đề thi</th><th>Part 5</th><th>Part 6</th><th>Part 7</th><th>Tổng câu</th><th>Thời gian</th><th>Ngày tạo</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @{ var i = (page - 1) * pageSize; }
+        @foreach (var e in Model.Items)
+        {
+            i++;
+            <tr data-id="@e.Id" data-title="@e.Title" data-code="@e.Code" data-meta="@e.TotalQuestions câu · @e.DurationMinutes phút · Part 5, 6, 7">
+                <td>@i.ToString("00")</td>
+                <td class="t-name">@e.Title<small>@e.Code</small></td>
+                <td>@e.Part5</td><td>@e.Part6</td><td>@e.Part7</td>
+                <td><b>@e.TotalQuestions</b></td>
+                <td>@e.DurationMinutes phút</td>
+                <td>@e.CreationTime.ToString("dd/MM/yyyy")</td>
+                <td><span class="t-pill t-pill--lg t-pill--@StatusKind(e.Status)">@StatusText(e.Status)</span></td>
+                <td>
+                    <div class="t-actions">
+                        <a class="t-link" asp-action="Detail" asp-route-id="@e.Id">@TIcons.Svg("eye") Xem</a>
+                        <a class="t-link" asp-action="Detail" asp-route-id="@e.Id" asp-route-edit="true">Sửa</a>
+                        <div class="t-menu">
+                            <button type="button" class="t-menu__btn" aria-label="Thao tác khác">···</button>
+                            <div class="t-menu__list">
+                                @if (e.Status == "Draft") { <button type="button" data-act="publish">Xuất bản đề</button> }
+                                @if (e.Status == "Published") { <button type="button" data-act="deactivate" class="is-danger">Ngừng hoạt động</button> <button type="button" data-act="session">Thiết lập ca thi</button> }
+                                @if (e.Status == "Archived") { <button type="button" disabled>Đã ngừng hoạt động</button> }
+                            </div>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        }
+        @if (!Model.Items.Any()) { <tr><td colspan="10" class="t-empty">@(string.IsNullOrWhiteSpace(keyword) && string.IsNullOrWhiteSpace(status) ? "Chưa có đề thi nào. Hãy import đề từ tệp Word." : "Không tìm thấy đề thi phù hợp.")</td></tr> }
+        </tbody>
+    </table>
+    <div class="t-panel__foot">
+        <span>Hiển thị @(Model.TotalCount <= pageSize && page == 1 ? Model.TotalCount.ToString() : from + "–" + to) / @Model.TotalCount đề thi</span>
+        @if (!string.IsNullOrWhiteSpace(keyword) || !string.IsNullOrWhiteSpace(status)) { <a class="t-btn t-btn--ghost" asp-action="Index">Xóa bộ lọc</a> } else {
+        <div class="t-pager">
+            @if (page > 1) { <a href="@Url2(page - 1)" aria-label="Trang trước">‹</a> } else { <span class="is-off">‹</span> }
+            @for (var p = 1; p <= pages; p++) { if (p == page) { <span class="is-active">@p</span> } else { <a href="@Url2(p)">@p</a> } }
+            @if (page < pages) { <a href="@Url2(page + 1)" aria-label="Trang sau">›</a> } else { <span class="is-off">›</span> }
+        </div> }
+    </div>
+</section>
+
+<div class="t-modal" id="TStatusFilter">
+    <div class="t-modal__box">
+        <div class="t-modal__eyebrow">BỘ LỌC  /  ĐỀ THI</div>
+        <h3>Lọc trạng thái đề thi</h3>
+        <p>Chọn một trạng thái để cập nhật danh sách đề thi.</p>
+        <a class="t-modal__item" style="text-decoration:none" href="@Url2(1, null, true)"><span><b>Tất cả trạng thái</b><small>Xem toàn bộ danh sách</small></span><em>Chọn →</em></a>
+        <a class="t-modal__item" style="text-decoration:none" href="@Url2(1, "Draft", true)"><span><b>Bản nháp</b><small>Chỉ hiện các đề chưa xuất bản</small></span><em>Chọn →</em></a>
+        <a class="t-modal__item" style="text-decoration:none" href="@Url2(1, "Published", true)"><span><b>Đã xuất bản</b><small>Đề có thể dùng để thiết lập ca thi</small></span><em>Chọn →</em></a>
+        <a class="t-modal__item" style="text-decoration:none" href="@Url2(1, "Archived", true)"><span><b>Ngừng hoạt động</b><small>Đề không còn được chọn cho ca thi mới</small></span><em>Chọn →</em></a>
+        <div class="t-modal__foot"><button type="button" class="t-btn t-btn--ghost" data-close>Hủy</button></div>
+    </div>
+</div>
+@section scripts {
+    <script>
+        $(".t-table").on("click", "[data-act]", function () {
+            var $tr = $(this).closest("tr"), act = $(this).data("act"), id = $tr.data("id");
+            var item = { title: $tr.data("title"), meta: $tr.data("meta"), code: $tr.data("code") };
+            if (act === "session") { location.href = "@Url.Action("Index", "ExamSessions")?examId=" + id; return; }
+            var pub = act === "publish";
+            T.confirm({
+                eyebrow: "XÁC NHẬN  /  ĐỀ THI", title: pub ? "Xuất bản đề thi?" : "Ngừng hoạt động đề thi?",
+                text: pub ? "Đề sẽ chuyển từ Bản nháp sang Đã xuất bản và có thể được sử dụng khi thiết lập ca thi." : "Đề thi sẽ không còn được chọn cho ca thi mới.",
+                item: item, confirm: pub ? "Xác nhận xuất bản" : "Xác nhận ngừng đề", danger: !pub,
+                onConfirm: function () {
+                    return T.api("@Url.Action("Publish")".replace("Publish", pub ? "Publish" : "Deactivate"), { id: id }).then(
+                        function () { T.flash((pub ? "Đã xuất bản đề " : "Đã ngừng hoạt động đề ") + item.code + ".", pub ? null : "warn"); location.reload(); },
+                        function (e) { T.banner(e.message, "error"); });
+                }
+            });
+        });
+    </script>
+}

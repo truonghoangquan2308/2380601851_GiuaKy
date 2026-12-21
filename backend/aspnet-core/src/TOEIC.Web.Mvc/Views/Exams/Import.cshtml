@@ -1,0 +1,86 @@
+@using TOEIC.Web.Models.Ui
+@{
+    Layout = "~/Views/Shared/Layout/_LecturerLayout.cshtml";
+    ViewBag.Title = "Import đề thi Word";
+    ViewBag.CurrentPageName = "Import";
+}
+<div class="t-title">
+    <div><h1>Import đề thi Word</h1><p>Tải tệp Word đúng cấu trúc để tạo đề thi TOEIC Reading.</p></div>
+    <a asp-action="Index" class="t-btn t-btn--secondary">Quay lại danh sách</a>
+</div>
+
+<section class="t-card t-steps" aria-label="Các bước import">
+    <div class="t-step is-active" data-step="1"><span class="t-step__dot">1</span>Chọn tệp Word</div>
+    <div class="t-step" data-step="2"><span class="t-step__dot">2</span>Kiểm tra và Import</div>
+    <div class="t-step" data-step="3"><span class="t-step__dot">3</span>Xem trước đề thi</div>
+</section>
+
+<div class="t-cols">
+    <section class="t-card t-box">
+        <div id="PaneUpload">
+            <h2>Tải lên đề thi</h2>
+            <p class="t-sub">Chọn tệp .docx có đủ 100 câu để kiểm tra trước khi import.</p>
+            <div class="t-drop" id="Drop">
+                <div class="t-drop__icon">@TIcons.Svg("upload")</div>
+                <b>Kéo và thả tệp Word vào đây</b>
+                <span>Chỉ hỗ trợ định dạng .docx</span>
+                <button type="button" class="t-btn t-btn--ghost" id="PickBtn">Chọn tệp</button>
+                <button type="button" class="t-link" onclick="T.open('#TSamples')">Dùng tệp mẫu</button>
+            </div>
+            <input type="file" id="FileInput" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+            <div class="t-filebar" id="FileBar" hidden>
+                <span class="t-filebar__icon">@TIcons.Svg("file")</span>
+                <div><b id="FileName"></b><small id="FileMeta"></small></div>
+                <span class="t-pill t-pill--info t-pill--lg" id="FileState">Sẵn sàng</span>
+            </div>
+            <div class="t-actions-row">
+                <button type="button" class="t-btn t-btn--ghost" id="ClearBtn" hidden>Bỏ chọn tệp</button>
+                <button type="button" class="t-btn is-disabled" id="CheckBtn" disabled>Kiểm tra và Import</button>
+            </div>
+        </div>
+
+        <div id="PaneResult" hidden>
+            <h2>Kết quả kiểm tra</h2>
+            <p class="t-sub">Kiểm tra cấu trúc Tags và tính đầy đủ nội dung đề.</p>
+            <div class="t-filebar" style="margin-top:0">
+                <span class="t-filebar__icon">@TIcons.Svg("file")</span>
+                <div><b id="RFileName"></b><small id="RFileMeta"></small></div>
+                <span class="t-pill t-pill--lg" id="RFileState"></span>
+            </div>
+            <div class="t-result" id="RBanner"></div>
+            <div class="t-statgrid" id="RStats" hidden>
+                <div><span>Tổng số câu</span><b id="RTotal"></b></div><div><span>Part 5</span><b id="RP5"></b></div><div><span>Part 6</span><b id="RP6"></b></div><div><span>Part 7</span><b id="RP7"></b></div>
+            </div>
+            <div class="t-errlist" id="RErrors"></div>
+            <div class="t-actions-row">
+                <button type="button" class="t-btn t-btn--ghost" id="AgainBtn" hidden>Chọn tệp khác</button>
+                <a class="t-btn" id="PreviewBtn" hidden>Xem trước đề thi</a>
+            </div>
+        </div>
+    </section>
+
+    <aside class="t-card t-spec">
+        <div class="t-spec__eyebrow">Quy cách tệp Word</div>
+        <h2>Bộ Tags 2380601851</h2>
+        <p>Sử dụng bộ Tags theo mã sinh viên 2380601851 để hệ thống nhận diện cấu trúc đề.</p>
+        <div class="t-spec__item"><span class="t-spec__no">01</span><div><b>Nội dung câu hỏi</b><span>Đúng thứ tự Part 5, Part 6 và Part 7.</span></div></div>
+        <div class="t-spec__item"><span class="t-spec__no">02</span><div><b>Lựa chọn và đáp án đúng</b><span>Mỗi câu có đủ A, B, C, D và một đáp án đúng.</span></div></div>
+        <div class="t-spec__item"><span class="t-spec__no">03</span><div><b>Gợi ý</b><span>Đặt nội dung gợi ý trong Tags tương ứng.</span></div></div>
+        <div class="t-spec__item"><span class="t-spec__no">04</span><div><b>Hoán vị</b><span>Khai báo Tags hoán vị câu hỏi và đáp án.</span></div></div>
+        <div class="t-note">@TIcons.Svg("info")<div><b>Không lưu dữ liệu một phần</b><span>Nếu tệp sai định dạng, toàn bộ quá trình import bị hủy. Không có câu hỏi nào được lưu.</span></div></div>
+    </aside>
+</div>
+
+<div class="t-modal" id="TSamples">
+    <div class="t-modal__box">
+        <div class="t-modal__eyebrow">IMPORT WORD  /  TỆP MẪU</div>
+        <h3>Chọn tệp Word</h3>
+        <p>Chọn một trong hai tệp mẫu để thử quy trình kiểm tra và import.</p>
+        <button type="button" class="t-modal__item" data-sample="toeic_reading_de_07.docx"><span><b>toeic_reading_de_07.docx</b><small>Đúng bộ Tags 2380601851</small></span><em>Chọn →</em></button>
+        <button type="button" class="t-modal__item" data-sample="toeic_reading_de_07_thieu_tags.docx"><span><b>toeic_reading_de_07_thieu_tags.docx</b><small>Mẫu có lỗi kiểm tra</small></span><em>Chọn →</em></button>
+        <div class="t-modal__foot"><button type="button" class="t-btn t-btn--ghost" data-close>Hủy</button></div>
+    </div>
+</div>
+@section scripts {
+    <script src="~/view-resources/Views/Exams/Import.js" asp-append-version="true"></script>
+}

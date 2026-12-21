@@ -1,0 +1,67 @@
+@using Abp.Web.Security.AntiForgery
+@using TOEIC.Web.Resources
+@inject IAbpAntiForgeryManager AbpAntiForgeryManager
+@inject IWebResourceManager WebResourceManager
+@inject ILanguageManager LanguageManager
+@inject TOEIC.Sessions.ISessionAppService SessionAppService
+@{
+    Layout = null;
+    AbpAntiForgeryManager.SetCookie(Context);
+    var login = await SessionAppService.GetCurrentLoginInformations();
+    var fullName = login?.User == null ? "" : $"{login.User.Name} {login.User.Surname}".Trim();
+    var initials = string.Concat((fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries)).TakeLast(2).Select(p => char.ToUpper(p[0])));
+    string pageTitle = ViewBag.Title ?? "Tổng quan";
+    string current = ViewBag.CurrentPageName ?? "";
+    string Active(string name) => current == name ? "is-active" : "";
+}
+<!DOCTYPE html>
+<html lang="@LanguageManager.CurrentLanguage.Name">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@pageTitle / TOEIC Reading</title>
+    <link rel="shortcut icon" href="~/img/favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/toeic-lecturer.css" asp-append-version="true" />
+    @RenderSection("styles", required: false)
+</head>
+<body class="t-body">
+<div class="t-shell">
+    <aside class="t-side" id="TSide">
+        <a class="t-side__brand" href="~/">
+            <span class="t-side__mark"><img src="~/img/figma/book.svg" alt=""></span>
+            <span><b>TOEIC Reading</b><small>MANAGEMENT SYSTEM</small></span>
+        </a>
+        <nav class="t-nav">
+            <span class="t-nav__title">KHÔNG GIAN GIẢNG VIÊN</span>
+            <a asp-controller="Home" asp-action="Index" class="@Active("Home")"><img src="~/img/figma/nav-home.svg" alt=""><span>Tổng quan</span>@if (current == "Home") {<img class="t-nav__chev" src="~/img/figma/nav-chev.svg" alt="">}</a>
+            <a asp-controller="Exams" asp-action="Index" class="@Active("Exams")"><img src="~/img/figma/nav-file.svg" alt=""><span>Quản lý đề thi</span>@if (current == "Exams") {<img class="t-nav__chev" src="~/img/figma/nav-chev.svg" alt="">}</a>
+            <a asp-controller="Exams" asp-action="Import" class="@Active("Import")"><img src="~/img/figma/nav-upload.svg" alt=""><span>Import đề thi</span>@if (current == "Import") {<img class="t-nav__chev" src="~/img/figma/nav-chev.svg" alt="">}</a>
+            <a asp-controller="ExamSessions" asp-action="Index" class="@Active("Sessions")"><img src="~/img/figma/nav-calendar.svg" alt=""><span>Quản lý ca thi</span>@if (current == "Sessions") {<img class="t-nav__chev" src="~/img/figma/nav-chev.svg" alt="">}</a>
+            <a asp-controller="Results" asp-action="Index" class="@Active("Results")"><img src="~/img/figma/nav-chart.svg" alt=""><span>Thống kê kết quả</span>@if (current == "Results") {<img class="t-nav__chev" src="~/img/figma/nav-chev.svg" alt="">}</a>
+            <a asp-controller="Exams" asp-action="Index" asp-route-focus="questions" class="@Active("Questions")"><img src="~/img/figma/nav-help.svg" alt=""><span>Quản lý câu hỏi</span></a>
+            <a asp-controller="Users" asp-action="Index"><img src="~/img/figma/nav-settings.svg" alt=""><span>Cài đặt</span></a>
+        </nav>
+        <div class="t-side__foot"><b>TOEIC READING  /  GIẢNG VIÊN</b><span>Quản lý thi trực tuyến</span></div>
+    </aside>
+    <div class="t-work">
+        <header class="t-head">
+            <button class="t-icon-btn t-menu-btn" type="button" id="TMenu" aria-label="Mở menu">☰</button>
+            <div class="t-crumb"><span>Không gian giảng viên</span><img src="~/img/figma/crumb-chev.svg" alt=""><b>@pageTitle</b></div>
+            <button class="t-icon-btn" type="button" id="TBell" aria-label="Thông báo"><img src="~/img/figma/bell.svg" alt=""></button>
+            <div class="t-avatar">@initials</div>
+            <div class="t-user"><b>@fullName</b><span>Giảng viên</span></div>
+            <a class="t-logout" asp-controller="Account" asp-action="Logout"><img src="~/img/figma/logout.svg" alt=""><span>Đăng xuất</span></a>
+        </header>
+        <main class="t-main"><div id="TBanner" class="t-banner" role="status"></div>@RenderBody()</main>
+    </div>
+</div>
+<div class="t-modal" id="TConfirm"><div class="t-modal__box"><div class="t-modal__eyebrow"></div><h3></h3><p class="t-modal__text"></p><div class="t-modal__item"><span><b></b><small></small></span><em></em></div><div class="t-modal__foot"><button type="button" class="t-btn t-btn--ghost" data-close>Hủy</button><button type="button" class="t-btn" data-ok></button></div></div></div>
+<div class="t-modal" id="TNotify"><div class="t-modal__box"><div class="t-modal__eyebrow">THÔNG BÁO  /  GIẢNG VIÊN</div><h3>Thông báo</h3><p>Các cập nhật gần nhất liên quan đến đề và ca thi.</p><div id="TNotifyBody"></div><div class="t-modal__foot"><button type="button" class="t-btn t-btn--ghost" data-close>Đóng</button></div></div></div>
+@await Html.PartialAsync("_Scripts.cshtml")
+<script src="~/js/toeic-lecturer.js" asp-append-version="true"></script>
+<script>$("#TMenu").on("click", function () { $("#TSide").toggleClass("is-open"); });</script>
+@RenderSection("scripts", required: false)
+@WebResourceManager.RenderScripts()
+</body>
+</html>

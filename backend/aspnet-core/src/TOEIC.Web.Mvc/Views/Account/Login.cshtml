@@ -1,0 +1,72 @@
+@using Abp.Authorization.Users
+@model TOEIC.Web.Models.Account.LoginFormViewModel
+@{
+    Layout = "~/Views/Account/_LoginLayout.cshtml";
+    ViewBag.Title = L("LogIn");
+}
+@section scripts
+{
+    <environment names="Development">
+        <script src="~/view-resources/Views/Account/Login.js" asp-append-version="true"></script>
+    </environment>
+
+    <environment names="Staging,Production">
+        <script src="~/view-resources/Views/Account/Login.min.js" asp-append-version="true"></script>
+    </environment>
+    <script src="~/view-resources/Views/Account/Login.figma.js" asp-append-version="true"></script>
+}
+<div class="t-login">
+    <section class="t-login__brand">
+        <div class="t-login__logo">
+            <div class="t-login__logo-mark"><img src="~/img/figma/book.svg" alt=""></div>
+            <div><b>TOEIC Reading</b><small>MANAGEMENT SYSTEM</small></div>
+        </div>
+        <div class="t-login__hero">
+            <span class="t-login__tag">KHÔNG GIAN GIẢNG VIÊN</span>
+            <h1>Quản lý kỳ thi<br>TOEIC Reading</h1>
+            <p>Từ nhập đề Word đến theo dõi kết quả, mọi thao tác đều ở cùng một nơi.</p>
+        </div>
+        <div class="t-login__art" aria-hidden="true">
+            <img src="~/img/figma/login-book-art-1.svg" alt="" style="inset:-11.67% 0 -26.43% 0;width:100%;height:auto">
+            <img src="~/img/figma/login-book-art-2.svg" alt="" style="inset:36.67% 25.94% 23.1% 25.94%;width:48.12%;height:40.23%">
+            <img src="~/img/figma/login-book-art-3.svg" alt="" style="inset:45% 29.69% 35.95% 29.69%;width:40.62%;height:19.05%">
+            <img src="~/img/figma/login-book-art-4.svg" alt="" style="inset:23.33% 24.22% 18.81% 18.44%;width:57.34%;height:57.86%">
+        </div>
+        <div class="t-login__stats">
+            <div><b>3</b><span>phần thi</span></div>
+            <div><b>100</b><span>câu hỏi</span></div>
+            <div><b>75</b><span>phút làm bài</span></div>
+        </div>
+    </section>
+    <section class="t-login__panel">
+        <form id="LoginForm" asp-action="Login" method="post" class="t-login__card" novalidate>
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <input type="hidden" name="returnUrlHash" id="ReturnUrlHash" />
+            <span class="t-login__eyebrow">TOEIC READING MANAGEMENT SYSTEM</span>
+            <h2>Đăng nhập</h2>
+            <p class="t-sub">Sử dụng tài khoản giảng viên để truy cập hệ thống.</p>
+            <div id="LoginError" class="t-login__error" role="alert"></div>
+            <div class="t-field">
+                <label for="UserNameOrEmail">Email hoặc tên đăng nhập</label>
+                <div class="t-input">
+                    <img src="~/img/figma/mail.svg" alt="">
+                    <input type="text" id="UserNameOrEmail" name="usernameOrEmailAddress" placeholder="name@truong.edu.vn" required autofocus maxlength="@AbpUserBase.MaxEmailAddressLength">
+                </div>
+            </div>
+            <div class="t-field">
+                <label for="Password">Mật khẩu</label>
+                <div class="t-input">
+                    <img src="~/img/figma/lock.svg" alt="">
+                    <input type="password" id="Password" name="Password" autocomplete="current-password" placeholder="Nhập mật khẩu" required maxlength="@AbpUserBase.MaxPlainPasswordLength">
+                    <button type="button" class="t-eye" id="TogglePassword" aria-label="Hiện hoặc ẩn mật khẩu"><img src="~/img/figma/eye.svg" alt=""></button>
+                </div>
+            </div>
+            <input type="hidden" name="RememberMe" value="true" />
+            <button type="submit" id="LoginButton" class="t-btn t-login__submit">Đăng nhập</button>
+            <environment names="Development">
+                <button type="button" id="FillSample" class="t-login__link">Dùng tài khoản mẫu →</button>
+            </environment>
+            <span class="t-login__note">Chỉ dành cho giảng viên</span>
+        </form>
+    </section>
+</div>

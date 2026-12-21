@@ -1,0 +1,51 @@
+@using TOEIC.Web.Models.Ui
+@model TOEIC.Toeic.ExamDetailDto
+@{
+    Layout = "~/Views/Shared/Layout/_LecturerLayout.cshtml";
+    ViewBag.Title = "Xem trước và chỉnh sửa";
+    ViewBag.CurrentPageName = "Exams";
+    bool isDraft = Model.Status == "Draft";
+    string st = Model.Status switch { "Draft" => "Bản nháp", "Published" => "Đã xuất bản", _ => "Ngừng hoạt động" };
+    var opts = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+}
+<div class="t-title">
+    <div><h1>Xem trước và chỉnh sửa</h1><p>@Model.Title / @Model.TotalQuestions câu / @Model.DurationMinutes phút</p></div>
+    <a asp-action="Index" class="t-btn t-btn--secondary">Quay lại danh sách</a>
+</div>
+
+<section class="t-card t-toolbar">
+    <span class="t-chip" id="StatusChip">@st</span>
+    <span class="t-chip t-chip--ok" id="SavedChip" hidden>Đã lưu thay đổi</span>
+    <button type="button" class="t-link t-link--muted" style="font-weight:500" onclick="T.open('#TSettings')">Thiết lập đề thi</button>
+    <span class="t-grow"></span>
+    <label class="t-switch @(isDraft ? "" : "is-off")"><span>Hoán vị câu hỏi</span><input type="checkbox" id="ShuffleQ" @(Model.ShuffleQuestions ? "checked" : "")><i></i></label>
+    <label class="t-switch @(isDraft ? "" : "is-off")"><span>Hoán vị đáp án</span><input type="checkbox" id="ShuffleA" @(Model.ShuffleAnswers ? "checked" : "")><i></i></label>
+    <button type="button" class="t-btn" id="EditToggle">Chỉnh sửa câu hỏi</button>
+    <a class="t-btn" id="SessionBtn" hidden asp-controller="ExamSessions" asp-action="Index" asp-route-examId="@Model.Id">Thiết lập ca thi</a>
+</section>
+
+<div class="t-prev">
+    <aside class="t-card t-cat">
+        <h3>Danh mục câu hỏi</h3>
+        <small>@Model.TotalQuestions câu · 3 phần</small>
+        <div id="Catalog"></div>
+    </aside>
+    <section class="t-card t-qcard" id="QCard"></section>
+</div>
+
+<div class="t-modal" id="TSettings">
+    <div class="t-modal__box">
+        <div class="t-modal__eyebrow">CÀI ĐẶT  /  TOEIC READING</div>
+        <h3>Cài đặt đề thi</h3>
+        <p>Các tùy chọn hoán vị câu hỏi và đáp án nằm trong màn hình xem trước và chỉnh sửa đề thi.</p>
+        <div class="t-modal__foot"><button type="button" class="t-btn t-btn--ghost" data-close>Đóng</button><button type="button" class="t-btn" id="OpenSettings">Mở thiết lập đề thi</button></div>
+    </div>
+</div>
+@section scripts {
+    <script>
+        window.EXAM = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model, opts));
+        window.EXAM_EDIT = @(ViewBag.Edit == true ? "true" : "false");
+        window.UPD_URL = "@Url.Action("UpdateQuestion")"; window.SHUF_URL = "@Url.Action("UpdateShuffle")";
+    </script>
+    <script src="~/view-resources/Views/Exams/Detail.js" asp-append-version="true"></script>
+}
